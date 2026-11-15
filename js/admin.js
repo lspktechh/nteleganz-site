@@ -3112,8 +3112,15 @@
 
     // Pagamento
     const payMethodRaw = String(orderData.paymentMethod || (orderData.raw_data && orderData.raw_data.paymentMethod) || (isWpp ? 'whatsapp' : 'pix')).toLowerCase();
+    const payDetailRaw = String(orderData.paymentMethodDetail || (orderData.raw_data && orderData.raw_data.paymentMethodDetail) || '').toLowerCase();
+    // Reconhece cartão também em pedidos antigos, que ficavam como "mercadopago_visa".
+    const cardTokens = ['card', 'cartao', 'credit', 'debit', 'visa', 'master', 'elo', 'amex', 'hipercard'];
+    const isCardPay = cardTokens.some((t) => payMethodRaw.includes(t) || payDetailRaw.includes(t));
     let payMethodName = 'Pix Instantâneo';
-    if (payMethodRaw.includes('card') || payMethodRaw.includes('cartao')) payMethodName = 'Cartão de Crédito';
+    if (isCardPay) {
+      const inst = parseInt(orderData.installments || (orderData.raw_data && orderData.raw_data.installments) || 1, 10) || 1;
+      payMethodName = inst > 1 ? `Cartão de Crédito ${inst}x` : 'Cartão de Crédito à vista';
+    }
     else if (payMethodRaw.includes('apple')) payMethodName = 'Apple Pay';
     else if (isWpp || payMethodRaw.includes('whatsapp')) payMethodName = 'WhatsApp Comercial';
 

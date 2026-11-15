@@ -253,8 +253,21 @@ if ($method === 'GET') {
             12 => 12.35
         ];
 
+        // O Mercado Pago só libera certas quantidades de parcelas conforme o
+        // valor (valores baixos liberam só 1x). Respeita isso para não ofertar
+        // uma parcela que o MP recusaria depois com "Invalid transaction_amount".
+        $allowedInst = [];
+        if ($livePayerCosts) {
+            foreach ($livePayerCosts as $lpc) {
+                $n = (int)($lpc['installments'] ?? 0);
+                if ($n >= 1) $allowedInst[$n] = true;
+            }
+        }
+        $maxInst = !empty($allowedInst) ? min(12, max(array_keys($allowedInst))) : 12;
+
         $costs = [];
-        for ($i = 1; $i <= 12; $i++) {
+        for ($i = 1; $i <= $maxInst; $i++) {
+            if ($livePayerCosts && empty($allowedInst[$i])) continue;
             $rate = $interestRates[$i] ?? 0.0;
             // Se o Mercado Pago indicar taxa 0 oficial nas parcelas (2x em diante), honra 0%
             if ($livePayerCosts && $i > 1) {

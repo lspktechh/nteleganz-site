@@ -202,7 +202,24 @@ if ($orderCode !== '' && (stripos($orderCode, 'VIP-') === 0 || stripos($orderCod
 
 if ($orderCode !== '') {
     $cleanCode = strtoupper(ltrim($orderCode, '#'));
-    $paymentMethod = $payment['payment_method_id'] ?? 'mercadopago';
+
+    // Identifica corretamente a forma de pagamento pelo tipo do MP:
+    // bank_transfer = Pix; credit_card/debit_card = Cartão (com nº de parcelas).
+    // Antes gravava sempre 'mercadopago', e o painel admin exibia como Pix.
+    $mpPayType = (string)($payment['payment_type_id'] ?? '');
+    $mpMethodId = (string)($payment['payment_method_id'] ?? '');
+    $mpInstallments = (int)($payment['installments'] ?? 1);
+    if ($mpPayType === 'bank_transfer' || $mpMethodId === 'pix') {
+        $ordPaymentMethod = 'pix';
+        $ordPaymentMethodDetail = 'pix';
+    } elseif ($mpPayType === 'credit_card' || $mpPayType === 'debit_card') {
+        $ordPaymentMethod = 'credit_card';
+        $ordPaymentMethodDetail = 'cartao_' . ($mpMethodId !== '' ? $mpMethodId : 'credito');
+    } else {
+        $ordPaymentMethod = 'mercadopago';
+        $ordPaymentMethodDetail = 'mercadopago_' . ($mpMethodId !== '' ? $mpMethodId : 'outros');
+    }
+
     require_once __DIR__ . '/orders_helper.php';
 
     if ($isApproved) {
@@ -212,8 +229,9 @@ if ($orderCode !== '') {
             'status' => 'pago',
             'paymentStatus' => 'approved',
             'paidAt' => $dateApproved,
-            'paymentMethod' => 'mercadopago',
-            'paymentMethodDetail' => 'mercadopago_' . $paymentMethod,
+            'paymentMethod' => $ordPaymentMethod,
+            'paymentMethodDetail' => $ordPaymentMethodDetail,
+            'installments' => $mpInstallments,
             'mercadopagoPaymentId' => (string)$paymentId
         ];
 
