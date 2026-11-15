@@ -316,20 +316,20 @@
     instagram = instagram.replace(/^@+/, '');
 
     if (!instagram) {
-      alert('Por favor, informe o seu @ do Instagram.');
+      nteAlert('Por favor, informe o seu @ do Instagram.');
       document.getElementById('vip-input-instagram')?.focus();
       return;
     }
 
     if (!name) {
-      alert('Por favor, informe o seu nome completo.');
+      nteAlert('Por favor, informe o seu nome completo.');
       document.getElementById('vip-input-name')?.focus();
       return;
     }
 
     const cleanPhone = phone.replace(/\D/g, '');
     if (!cleanPhone || cleanPhone.length < 10) {
-      alert('Por favor, informe seu número de WhatsApp com DDD.');
+      nteAlert('Por favor, informe seu número de WhatsApp com DDD.');
       document.getElementById('vip-input-phone')?.focus();
       return;
     }
@@ -337,12 +337,12 @@
     const password = document.getElementById('vip-input-password')?.value || '';
     const passwordConfirm = document.getElementById('vip-input-password-confirm')?.value || '';
     if (password.length < 6) {
-      alert('Crie uma senha com pelo menos 6 caracteres.');
+      nteAlert('Crie uma senha com pelo menos 6 caracteres.');
       document.getElementById('vip-input-password')?.focus();
       return;
     }
     if (password !== passwordConfirm) {
-      alert('As senhas não conferem. Digite a mesma senha nos dois campos.');
+      nteAlert('As senhas não conferem. Digite a mesma senha nos dois campos.');
       document.getElementById('vip-input-password-confirm')?.focus();
       return;
     }
@@ -375,7 +375,7 @@
         const cardCvv = document.getElementById('vip-card-cvv')?.value.trim();
 
         if (!cardNumber || !cardHolder || !cardExp || !cardCvv) {
-          alert('Preencha todos os dados do cartão de crédito.');
+          nteAlert('Preencha todos os dados do cartão de crédito.');
           if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = '<span>Pagar com Cartão de Crédito</span>'; }
           return;
         }
@@ -401,7 +401,7 @@
 
         const tokenData = await tokenRes.json();
         if (!tokenRes.ok || !tokenData.token) {
-          alert(tokenData.error || 'Cartão não autorizado. Verifique os dados informados.');
+          nteAlert(tokenData.error || 'Cartão não autorizado. Verifique os dados informados.');
           if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = '<span>Pagar com Cartão de Crédito</span>'; }
           return;
         }
@@ -422,7 +422,7 @@
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        alert(data.error || 'Não foi possível gerar a assinatura.');
+        nteAlert(data.error || 'Não foi possível gerar a assinatura.');
         if (submitBtn) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = (currentMethod === 'pix') ? '<span>Gerar Chave Pix</span>' : '<span>Pagar com Cartão</span>';
@@ -446,13 +446,13 @@
           if (data.vipCouponCode) localStorage.setItem(STORAGE_COUPON_KEY, data.vipCouponCode);
           renderSuccessStep(data);
         } else {
-          alert('Seu pagamento está em análise. Assim que compensado, seu acesso VIP será ativado automaticamente.');
+          nteAlert('Seu pagamento está em análise. Assim que compensado, seu acesso VIP será ativado automaticamente.');
           closeVipSubscribeModal();
         }
       }
     } catch (e) {
       console.error('Erro na assinatura VIP:', e);
-      alert('Erro de comunicação. Tente novamente em instantes.');
+      nteAlert('Erro de comunicação. Tente novamente em instantes.');
     } finally {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -557,7 +557,7 @@
     const identifier = document.getElementById('vip-login-identifier')?.value.trim() || '';
     const password = document.getElementById('vip-login-password')?.value || '';
     if (!identifier || !password) {
-      alert('Informe seu @ do Instagram (ou WhatsApp) e a sua senha.');
+      nteAlert('Informe seu @ do Instagram (ou WhatsApp) e a sua senha.');
       return;
     }
 
@@ -586,10 +586,10 @@
         closeVipLoginModal();
         renderMemberDashboard(data);
       } else {
-        alert(data.error || 'Não foi possível entrar. Confira seu @ (ou WhatsApp) e a senha.');
+        nteAlert(data.error || 'Não foi possível entrar. Confira seu @ (ou WhatsApp) e a senha.');
       }
     } catch (e) {
-      alert('Erro ao consultar assinatura. Tente novamente.');
+      nteAlert('Erro ao consultar assinatura. Tente novamente.');
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = '<span>Acessar Meus Benefícios</span>'; }
     }

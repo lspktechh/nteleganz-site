@@ -242,12 +242,15 @@
   // Quando o cartão é recusado por risco, não perder a venda: leva ao Pix.
   function offerPixFallback(reasonMsg) {
     const msg = (reasonMsg || 'Seu banco não autorizou a compra no cartão.') +
-      '\n\nVamos finalizar pelo Pix, que é aprovado na hora. Toque em OK para gerar o código.';
-    setTimeout(() => {
-      try { if (typeof selectMethod === 'function') selectMethod('pix'); } catch (_) {}
-      try { submitPixPayment(); } catch (_) {}
-    }, 50);
-    alert(msg);
+      '\n\nVamos finalizar pelo Pix, que é aprovado na hora — toque em "Entendi" para gerar o código.';
+    nteAlert(msg, {
+      title: 'Cartão não autorizado',
+      tone: 'warning',
+      onClose: () => {
+        try { if (typeof selectMethod === 'function') selectMethod('pix'); } catch (_) {}
+        try { submitPixPayment(); } catch (_) {}
+      }
+    });
   }
 
   // ── IndexedDB para Hidratação de Imagens Salvas no Carrinho ──
@@ -859,22 +862,22 @@
     const cpf = getVal('chk-cpf').replace(/\D/g, '');
 
     if (name.length < 3) {
-      alert('Por favor, informe seu Nome Completo.');
+      nteAlert('Por favor, informe seu Nome Completo.');
       document.getElementById('chk-name')?.focus();
       return false;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      alert('Por favor, informe um endereço de E-mail válido.');
+      nteAlert('Por favor, informe um endereço de E-mail válido.');
       document.getElementById('chk-email')?.focus();
       return false;
     }
     if (phone.length < 10) {
-      alert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
+      nteAlert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
       document.getElementById('chk-phone')?.focus();
       return false;
     }
     if (cpf.length !== 11) {
-      alert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do pedido.');
+      nteAlert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do pedido.');
       document.getElementById('chk-cpf')?.focus();
       return false;
     }
@@ -890,17 +893,17 @@
     const state = getVal('chk-state');
 
     if (cep.length !== 8) {
-      alert('Por favor, informe um CEP válido com 8 dígitos.');
+      nteAlert('Por favor, informe um CEP válido com 8 dígitos.');
       document.getElementById('chk-cep')?.focus();
       return false;
     }
     if (!street || !number) {
-      alert('Por favor, preencha a Rua/Logradouro e o Número para a entrega.');
+      nteAlert('Por favor, preencha a Rua/Logradouro e o Número para a entrega.');
       document.getElementById('chk-number')?.focus();
       return false;
     }
     if (!neighborhood || !city || !state) {
-      alert('Por favor, confirme Bairro, Cidade e Estado para a entrega.');
+      nteAlert('Por favor, confirme Bairro, Cidade e Estado para a entrega.');
       return false;
     }
     return true;
@@ -908,7 +911,7 @@
 
   function validateStep3() {
     if (!selectedShipping) {
-      alert('Por favor, selecione uma modalidade de frete.');
+      nteAlert('Por favor, selecione uma modalidade de frete.');
       return false;
     }
     return true;
@@ -923,27 +926,27 @@
       const cardCpf = (getVal('chk-card-cpf') || getVal('chk-cpf')).replace(/\D/g, '');
 
       if (cardNum.length < 13) {
-        alert('Por favor, informe o número completo do cartão de crédito.');
+        nteAlert('Por favor, informe o número completo do cartão de crédito.');
         document.getElementById('chk-card-number')?.focus();
         return false;
       }
       if (cardName.length < 3) {
-        alert('Por favor, informe o nome do titular como impresso no cartão.');
+        nteAlert('Por favor, informe o nome do titular como impresso no cartão.');
         document.getElementById('chk-card-name')?.focus();
         return false;
       }
       if (cardExp.length !== 5 || !cardExp.includes('/')) {
-        alert('Por favor, informe a validade no formato MM/AA.');
+        nteAlert('Por favor, informe a validade no formato MM/AA.');
         document.getElementById('chk-card-expiry')?.focus();
         return false;
       }
       if (cardCvv.length < 3) {
-        alert('Por favor, informe o código de segurança (CVV) do cartão.');
+        nteAlert('Por favor, informe o código de segurança (CVV) do cartão.');
         document.getElementById('chk-card-cvv')?.focus();
         return false;
       }
       if (cardCpf.length !== 11) {
-        alert('Por favor, informe o CPF do titular do cartão.');
+        nteAlert('Por favor, informe o CPF do titular do cartão.');
         document.getElementById('chk-card-cpf')?.focus();
         return false;
       }
@@ -1190,37 +1193,37 @@
     const number = getVal('chk-number');
 
     if (name.length < 3) {
-      alert('Por favor, informe seu Nome Completo.');
+      nteAlert('Por favor, informe seu Nome Completo.');
       document.getElementById('chk-name')?.focus();
       return false;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      alert('Por favor, informe um endereço de E-mail válido.');
+      nteAlert('Por favor, informe um endereço de E-mail válido.');
       document.getElementById('chk-email')?.focus();
       return false;
     }
     if (phone.length < 10) {
-      alert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
+      nteAlert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
       document.getElementById('chk-phone')?.focus();
       return false;
     }
     if (cpf.length !== 11) {
-      alert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do transporte.');
+      nteAlert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do transporte.');
       document.getElementById('chk-cpf')?.focus();
       return false;
     }
     if (cep.length !== 8) {
-      alert('Por favor, informe um CEP válido com 8 dígitos.');
+      nteAlert('Por favor, informe um CEP válido com 8 dígitos.');
       document.getElementById('chk-cep')?.focus();
       return false;
     }
     if (!street || !number) {
-      alert('Por favor, preencha o logradouro e o número para a entrega.');
+      nteAlert('Por favor, preencha o logradouro e o número para a entrega.');
       document.getElementById('chk-number')?.focus();
       return false;
     }
     if (!selectedShipping) {
-      alert('Por favor, selecione uma modalidade de frete.');
+      nteAlert('Por favor, selecione uma modalidade de frete.');
       return false;
     }
 
@@ -1232,27 +1235,27 @@
       const cardCpf = (getVal('chk-card-cpf') || getVal('chk-cpf')).replace(/\D/g, '');
 
       if (cardNum.length < 15) {
-        alert('Por favor, informe o número completo do cartão de crédito.');
+        nteAlert('Por favor, informe o número completo do cartão de crédito.');
         document.getElementById('chk-card-number')?.focus();
         return false;
       }
       if (cardName.length < 3) {
-        alert('Por favor, informe o nome do titular como impresso no cartão.');
+        nteAlert('Por favor, informe o nome do titular como impresso no cartão.');
         document.getElementById('chk-card-name')?.focus();
         return false;
       }
       if (cardExp.length !== 5 || !cardExp.includes('/')) {
-        alert('Por favor, informe a validade no formato MM/AA.');
+        nteAlert('Por favor, informe a validade no formato MM/AA.');
         document.getElementById('chk-card-expiry')?.focus();
         return false;
       }
       if (cardCvv.length < 3) {
-        alert('Por favor, informe o código de segurança (CVV) do cartão.');
+        nteAlert('Por favor, informe o código de segurança (CVV) do cartão.');
         document.getElementById('chk-card-cvv')?.focus();
         return false;
       }
       if (cardCpf.length !== 11) {
-        alert('Por favor, informe o CPF do titular do cartão.');
+        nteAlert('Por favor, informe o CPF do titular do cartão.');
         document.getElementById('chk-card-cpf')?.focus();
         return false;
       }
@@ -1351,7 +1354,7 @@
 
       if (!res.ok || !data.success) {
         if (data.error_type === 'pix_key_required') {
-          alert('Atenção: ' + data.message);
+          nteAlert('Atenção: ' + data.message);
           // Alterna para o cartão automaticamente para facilitar a compra
           const tabCard = document.getElementById('tab-method-card');
           if (tabCard) tabCard.click();
@@ -1426,7 +1429,7 @@
 
     } catch (err) {
       console.error('Erro ao gerar Pix:', err);
-      alert('Não foi possível gerar o Pix no momento: ' + err.message + '\n\nVocê pode pagar com Cartão de Crédito ou concluir com a equipe no WhatsApp.');
+      nteAlert('Não foi possível gerar o Pix no momento: ' + err.message + '\n\nVocê pode pagar com Cartão de Crédito ou concluir com a equipe no WhatsApp.');
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = originalContent;
@@ -1592,7 +1595,7 @@
           throw new Error(tokenData.error || 'Cartão não autorizado pela operadora.');
         }
       } catch (tokenErr) {
-        alert('Atenção: Não foi possível validar os dados do cartão. Verifique o número, validade (MM/AA) e o código CVV.');
+        nteAlert('Atenção: Não foi possível validar os dados do cartão. Verifique o número, validade (MM/AA) e o código CVV.');
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = originalContent;
@@ -1727,7 +1730,7 @@
 
     } catch (err) {
       console.error('Erro ao processar cartão:', err);
-      alert('Não foi possível aprovar a transação: ' + err.message + '\n\nVerifique o limite disponível, os dados preenchidos ou tente pagar via Pix.');
+      nteAlert('Não foi possível aprovar a transação: ' + err.message + '\n\nVerifique o limite disponível, os dados preenchidos ou tente pagar via Pix.');
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = originalContent;
@@ -1926,17 +1929,17 @@
         const rua = getVal('chk-search-rua');
 
         if (!uf) {
-          alert('Por favor, selecione o Estado (UF).');
+          nteAlert('Por favor, selecione o Estado (UF).');
           document.getElementById('chk-search-uf')?.focus();
           return;
         }
         if (cidade.length < 3) {
-          alert('Por favor, informe a Cidade (mínimo 3 letras).');
+          nteAlert('Por favor, informe a Cidade (mínimo 3 letras).');
           document.getElementById('chk-search-cidade')?.focus();
           return;
         }
         if (rua.length < 3) {
-          alert('Por favor, informe a Rua / Logradouro (mínimo 3 letras).');
+          nteAlert('Por favor, informe a Rua / Logradouro (mínimo 3 letras).');
           document.getElementById('chk-search-rua')?.focus();
           return;
         }
