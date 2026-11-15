@@ -502,6 +502,29 @@ if (isset($data['action']) && $data['action'] === 'create_card_token') {
     exit;
 }
 
+// Ação: Consultar o status de um pagamento (usada após o desafio 3-D Secure)
+if (isset($data['action']) && $data['action'] === 'check_payment') {
+    $settings = readMercadoPagoSettings();
+    $accessToken = (string)($settings['accessToken'] ?? '');
+    $pid = preg_replace('/\D/', '', (string)($data['paymentId'] ?? ''));
+    if ($pid === '' || $accessToken === '') {
+        http_response_code(400);
+        echo json_encode(['success' => false, 'error' => 'paymentId obrigatório.']);
+        exit;
+    }
+    $res = callMercadoPagoApi(MP_PAYMENTS_URL . '/' . $pid, 'GET', null, $accessToken);
+    $pd = $res['data'] ?? [];
+    $st = strtolower((string)($pd['status'] ?? 'pending'));
+    $sd = (string)($pd['status_detail'] ?? '');
+    echo json_encode([
+        'success' => ($st === 'approved'),
+        'status' => $st,
+        'statusDetail' => $sd,
+        'paymentId' => (string)($pd['id'] ?? $pid)
+    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 $settings = readMercadoPagoSettings();
 $accessToken = trim((string)($settings['accessToken'] ?? ''));
 
@@ -872,7 +895,12 @@ if ($action === 'process_card') {
         'additional_info' => $cardAdditionalInfo,
         'external_reference' => $orderCode,
         'notification_url' => $webhookUrl,
-        'statement_descriptor' => !empty($settings['statementDescriptor']) ? $settings['statementDescriptor'] : 'NT ELEGANZ'
+        'statement_descriptor' => !empty($settings['statementDescriptor']) ? $settings['statementDescriptor'] : 'NT ELEGANZ',
+        // 3-D Secure 2.0: a autenticação do banco derruba a recusa por risco
+        // (cc_rejected_high_risk). No modo "optional", a maioria passa sem
+        // desafio; quando o banco exige, o MP devolve three_ds_info e o
+        // frontend renderiza o desafio.
+        'three_d_secure_mode' => 'optional'
     ];
     if ($issuerId) {
         $cardPayload['issuer_id'] = $issuerId;
@@ -906,6 +934,7 @@ if ($action === 'process_card') {
     // Mapeia mensagens amigáveis de status
     $statusMessages = [
         'accredited' => 'Pagamento aprovado com sucesso!',
+        'pending_challenge' => 'Autenticação do banco necessária. Conclua a verificação para finalizar.',
         'pending_contingency' => 'Pagamento em análise pelo Mercado Pago. Confirmação em instantes.',
         'pending_review_manual' => 'Pagamento em análise de segurança. Avisaremos por e-mail.',
         'cc_rejected_bad_filled_card_number' => 'Número do cartão incorreto.',
@@ -962,8 +991,16 @@ if ($action === 'process_card') {
         } catch (\Throwable $e) {}
     }
 
+    // 3-D Secure: o banco exige o desafio. Devolve os dados para o frontend
+    // renderizar o iframe de autenticação. O pedido fica pendente até o
+    // webhook (ou o polling de check_payment) confirmar.
+    $requiresChallenge = ($status === 'pending' && $statusDetail === 'pending_challenge'
+        && !empty($payData['three_ds_info']['external_resource_url']));
+
     echo json_encode([
         'success' => $isApproved,
+        'requiresChallenge' => $requiresChallenge,
+        'threeDSInfo' => $requiresChallenge ? $payData['three_ds_info'] : null,
         'status' => $status,
         'statusDetail' => $statusDetail,
         'message' => $userMsg,

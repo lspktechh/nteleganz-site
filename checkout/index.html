@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Checkout Seguro | NT Eleganz — Grifes Originais</title>
-  <meta name="description" content="Finalize seu pedido com total segurança na NT Eleganz. Pagamento em até 12x no cartão ou Pix via InfinitePay com seguro total de transporte." />
+  <meta name="description" content="Finalize seu pedido com total segurança na NT Eleganz. Pagamento em até 12x no cartão ou Pix via Mercado Pago com seguro total de transporte." />
   <meta name="robots" content="noindex, nofollow" />
 
   <!-- Favicon -->
@@ -22,9 +22,11 @@
   <link rel="stylesheet" href="/css/checkout-page.css?v=20261109-rev-btn" />
 
   <!-- Mercado Pago Security Script (Anti-Fraude e Device Fingerprint) -->
-  <script src="https://www.mercadopago.com/v2/security.js" view="checkout"></script>
+  <script src="https://www.mercadopago.com/v2/security.js" view="checkout" output="deviceId"></script>
 </head>
 <body class="checkout-page-body">
+  <!-- Device fingerprint do Mercado Pago (anti-fraude). O security.js escreve aqui. -->
+  <input type="hidden" id="deviceId" name="deviceId" />
 
   <!-- ── Top Announcement Strip ── -->
   <div class="chk-announcement">
@@ -792,7 +794,7 @@
 
             <!-- Ações de Pagamento / Navegação de Etapas -->
             <div class="chk-actions-wrap">
-              <button type="button" id="chk-submit-infinitepay" class="chk-btn-primary">
+              <button type="button" id="chk-submit-mercadopago" class="chk-btn-primary">
                 <span class="chk-btn-main-text" id="chk-main-btn-text">CONTINUAR PARA ENDEREÇO</span>
                 <span class="chk-btn-sub-text" id="chk-main-btn-sub">Etapa 1 de 4 • Dados do comprador</span>
               </button>

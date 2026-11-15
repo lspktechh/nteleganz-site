@@ -146,6 +146,110 @@
     return { id: 'visa', name: 'CARTÃO', badgeHtml: BRAND_BADGES_HTML.default };
   }
 
+  // ── Mercado Pago: device fingerprint confiável ──
+  // O security.js preenche window.MP_DEVICE_SESSION_ID de forma assíncrona.
+  // No celular/adblock ele pode demorar; sem ele o MP marca a compra como
+  // alto risco e recusa. Esperamos até ~4s antes de enviar o pagamento.
+  async function getMpDeviceId(maxWaitMs = 4000) {
+    const read = () => window.MP_DEVICE_SESSION_ID || (document.getElementById('deviceId')?.value || '');
+    const start = Date.now();
+    let id = read();
+    while (!id && (Date.now() - start) < maxWaitMs) {
+      await new Promise(r => setTimeout(r, 200));
+      id = read();
+    }
+    return id || '';
+  }
+
+  // ── Mercado Pago: bandeira e emissor a partir do BIN real do cartão ──
+  // Não confiar só na detecção local (ela cai para "visa" quando não
+  // reconhece, e um payment_method_id errado é recusado). O MP devolve o id
+  // correto e o emissor pelos 6-8 primeiros dígitos.
+  async function resolveCardPaymentMethod(cardNum) {
+    const clean = (cardNum || '').replace(/\D/g, '');
+    const bin = clean.substring(0, 8);
+    const fallback = { paymentMethodId: detectCardBrand(clean).id, issuerId: null };
+    if (!window.MercadoPago || bin.length < 6) return fallback;
+    try {
+      if (!mpInstance) mpInstance = new window.MercadoPago(MP_PUBLIC_KEY, { locale: 'pt-BR' });
+      const res = await mpInstance.getPaymentMethods({ bin });
+      const pm = res && res.results && res.results[0];
+      if (!pm || !pm.id) return fallback;
+      let issuerId = (pm.issuer && pm.issuer.id != null) ? String(pm.issuer.id) : null;
+      const needsIssuer = Array.isArray(pm.additional_info_needed) && pm.additional_info_needed.includes('issuer_id');
+      if (!issuerId && needsIssuer) {
+        try {
+          const issuers = await mpInstance.getIssuers({ paymentMethodId: pm.id, bin });
+          if (issuers && issuers[0] && issuers[0].id != null) issuerId = String(issuers[0].id);
+        } catch (_) {}
+      }
+      return { paymentMethodId: pm.id, issuerId };
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  // ── Mercado Pago: desafio 3-D Secure (validação do banco) ──
+  // Abre um iframe com o desafio do banco. Retorna um objeto com close(),
+  // ou null se os dados vierem incompletos.
+  function open3DSChallenge(info) {
+    const url = info && info.external_resource_url;
+    const creq = info && info.creq;
+    if (!url || !creq) return null;
+    const overlay = document.createElement('div');
+    overlay.id = 'chk-3ds-overlay';
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(10,10,12,.72);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px;';
+    overlay.innerHTML =
+      '<div style="background:#fff;border-radius:14px;max-width:460px;width:100%;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.45)">' +
+        '<div style="padding:14px 18px;font:600 14px/1.3 system-ui,sans-serif;border-bottom:1px solid #eee;color:#111">Validação de segurança do seu banco</div>' +
+        '<iframe name="chk3dsFrame" title="Autenticação do banco" style="width:100%;height:480px;border:0;display:block;background:#fff"></iframe>' +
+      '</div>';
+    document.body.appendChild(overlay);
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url;
+    form.target = 'chk3dsFrame';
+    form.style.display = 'none';
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = 'creq';
+    input.value = creq;
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+    return { close() { try { overlay.remove(); form.remove(); } catch (_) {} } };
+  }
+
+  // Consulta o status do pagamento até aprovar/recusar (após o desafio 3DS).
+  async function pollCardPaymentStatus(paymentId, maxMs = 180000) {
+    const start = Date.now();
+    while ((Date.now() - start) < maxMs) {
+      await new Promise(r => setTimeout(r, 3000));
+      try {
+        const r = await fetch('/api/mercadopago.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'check_payment', paymentId })
+        });
+        const d = await r.json();
+        if (d.status === 'approved') return { resolved: true, approved: true, data: d };
+        if (d.status === 'rejected' || d.status === 'cancelled') return { resolved: true, approved: false, data: d };
+      } catch (_) {}
+    }
+    return { resolved: false, approved: false };
+  }
+
+  // Quando o cartão é recusado por risco, não perder a venda: leva ao Pix.
+  function offerPixFallback(reasonMsg) {
+    const msg = (reasonMsg || 'Seu banco não autorizou a compra no cartão.') +
+      '\n\nVamos finalizar pelo Pix, que é aprovado na hora. Toque em OK para gerar o código.';
+    setTimeout(() => {
+      try { if (typeof selectMethod === 'function') selectMethod('pix'); } catch (_) {}
+      try { submitPixPayment(); } catch (_) {}
+    }, 50);
+    alert(msg);
+  }
+
   // ── IndexedDB para Hidratação de Imagens Salvas no Carrinho ──
   async function loadIndexedDbImage(key) {
     if (!window.indexedDB || !key) return '';
@@ -226,7 +330,7 @@
     }));
 
     // Membro VIP vê o preço com desconto VIP de cada produto. Só exibição: o valor
-    // cobrado é recalculado no servidor (mercadopago.php / infinitepay.php).
+    // cobrado é recalculado no servidor (mercadopago.php).
     await applyVipPricesForDisplay();
 
     // Calcula subtotal
@@ -407,7 +511,7 @@
 
   // ── Atualiza o texto do botão principal conforme o método ──
   function updatePaymentButtonText() {
-    const btn = document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+    const btn = document.getElementById('chk-submit-mercadopago');
     if (!btn) return;
 
     const totalStr = fmtMoney(getFinalTotalNumber());
@@ -1043,7 +1147,7 @@
     if (cardBtnCard) cardBtnCard.textContent = 'Finalizar pedido';
     if (cardBtnApplePay) cardBtnApplePay.textContent = 'Finalizar pedido';
 
-    const btn = document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+    const btn = document.getElementById('chk-submit-mercadopago');
     const mainTxt = document.getElementById('chk-main-btn-text');
     const subTxt = document.getElementById('chk-main-btn-sub');
 
@@ -1204,7 +1308,7 @@
       return;
     }
 
-    const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-card-btn-pix') || document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+    const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-card-btn-pix') || document.getElementById('chk-submit-mercadopago');
     const originalContent = btn ? btn.innerHTML : '';
 
     if (btn) {
@@ -1414,7 +1518,7 @@
       return;
     }
 
-    const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-card-btn-card') || document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+    const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-card-btn-card') || document.getElementById('chk-submit-mercadopago');
     const originalContent = btn ? btn.innerHTML : '';
 
     if (btn) {
@@ -1435,7 +1539,8 @@
     const cardCvv = getVal('chk-card-cvv');
     const cardCpf = (getVal('chk-card-cpf') || getVal('chk-cpf')).replace(/\D/g, '');
     const installments = parseInt(document.getElementById('chk-card-installments')?.value || '1', 10);
-    const brand = detectCardBrand(cardNum).id;
+    const methodInfo = await resolveCardPaymentMethod(cardNum);
+    const brand = methodInfo.paymentMethodId;
 
     let cardToken = null;
 
@@ -1508,13 +1613,14 @@
     const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
     const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping.price || 0);
     const trackingData = window.nteTracking ? window.nteTracking.getTrackingData() : {};
-    const deviceId = window.MP_DEVICE_SESSION_ID || (document.getElementById('deviceId')?.value) || '';
+    const deviceId = await getMpDeviceId();
     currentOrderCode = 'NTE-' + Math.floor(1000 + Math.random() * 9000);
 
     const payload = {
       action: 'process_card',
       token: cardToken,
       paymentMethodId: brand,
+      issuerId: methodInfo.issuerId,
       installments: installments,
       customer: getCustomerPayload(),
       items: cartItems,
@@ -1535,7 +1641,36 @@
       });
       const data = await res.json();
 
+      // 3-D Secure: o banco pediu validação. Abre o desafio e aguarda o resultado.
+      if (data.requiresChallenge && data.threeDSInfo) {
+        if (btn) btn.innerHTML = '<span class="chk-btn-main-text">Aguardando validação do banco…</span>';
+        const modal = open3DSChallenge(data.threeDSInfo);
+        if (!modal) {
+          offerPixFallback('Não foi possível abrir a validação do seu banco.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
+          return;
+        }
+        const result = await pollCardPaymentStatus(data.paymentId);
+        modal.close();
+        if (!result.approved) {
+          offerPixFallback('Seu banco não concluiu a validação do cartão.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
+          return;
+        }
+        // Aprovado após o desafio: segue para o fluxo de sucesso abaixo.
+        data.success = true;
+        data.status = 'approved';
+      }
+
       if (!res.ok || !data.success) {
+        // Recusa por risco/segurança do banco: não perder a venda, oferecer Pix.
+        const detail = data.statusDetail || '';
+        const riskDetails = ['cc_rejected_high_risk', 'cc_rejected_blacklist', 'cc_rejected_call_for_authorize', 'cc_rejected_card_disabled'];
+        if (riskDetails.includes(detail)) {
+          offerPixFallback(data.message || 'Seu banco não autorizou a compra no cartão.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
+          return;
+        }
         throw new Error(data.message || data.error || 'Pagamento com cartão recusado pela operadora.');
       }
 
@@ -2321,14 +2456,14 @@
         if (pixCard) pixCard.style.display = 'none';
         if (layoutGrid) layoutGrid.style.display = 'grid';
         goToStep(3, true);
-        const submitBtn = document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+        const submitBtn = document.getElementById('chk-submit-mercadopago');
         if (submitBtn) submitBtn.disabled = false;
         updatePaymentButtonText();
       });
     }
 
     // Botão unificado na coluna da direita (caso ainda referenciado)
-    const btnSubmit = document.getElementById('chk-submit-infinitepay') || document.getElementById('chk-submit-mercadopago');
+    const btnSubmit = document.getElementById('chk-submit-mercadopago');
     if (btnSubmit) {
       btnSubmit.addEventListener('click', () => {
         if (currentStep === 1) {

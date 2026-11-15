@@ -86,7 +86,7 @@ function normalizeOrderChannel(array $order): array {
 
         if ($pm === 'whatsapp' || $source === 'whatsapp' || stripos($notes, 'WhatsApp') !== false) {
             $order['channel'] = 'whatsapp';
-        } else if ($pm === 'pix' || $pm === 'credit_card' || $pm === 'cartao' || $pm === 'mercadopago' || $pm === 'infinitepay') {
+        } else if ($pm === 'pix' || $pm === 'credit_card' || $pm === 'cartao' || $pm === 'mercadopago') {
             $order['channel'] = 'checkout';
         } else {
             $order['channel'] = 'checkout';

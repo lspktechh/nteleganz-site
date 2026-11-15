@@ -1,6 +1,6 @@
 /**
  * NT Eleganz — Dynamic Checkout Controller
- * Roteamento Dinâmico de Checkout: WhatsApp (Expediente) vs. Banco/InfinitePay (Fora de Expediente)
+ * Roteamento Dinâmico de Checkout: WhatsApp (Expediente) vs. Checkout online Mercado Pago (Fora de Expediente)
  * Respeita o Horário Oficial de Brasília e configurações salvas no Painel Admin.
  */
 (function () {
@@ -184,7 +184,7 @@
         window.location.href = `https://wa.me/5575999283496?text=${encodeURIComponent('Olá! Vim pelo site da NT Eleganz e gostaria de finalizar meu pedido.')}`;
       }
     } else {
-      // ── MODO CHECKOUT BANCO (InfinitePay): checkout online dedicado ──
+      // ── MODO CHECKOUT ONLINE (Mercado Pago): checkout dedicado ──
       window.location.href = '/checkout/';
     }
   }

@@ -1,6 +1,6 @@
 <?php
 /**
- * NT Eleganz — regras de VIP compartilhadas (vip.php, mercadopago.php, infinitepay.php).
+ * NT Eleganz — regras de VIP compartilhadas (vip.php, mercadopago.php).
  *
  * IDENTIDADE VIP = SÓ O TOKEN. O token (vipToken) é entregue ao membro depois do pagamento aprovado ou de
  * um login com senha. Antes, telefone, e-mail ou @ do Instagram também valiam como prova de assinatura —

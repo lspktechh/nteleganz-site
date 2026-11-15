@@ -1,7 +1,7 @@
 <?php
 /**
  * NT Eleganz — API de Configurações de Checkout Dinâmico
- * Controla o roteamento dinâmico entre WhatsApp e Checkout do Banco (InfinitePay)
+ * Controla o roteamento dinâmico entre WhatsApp e Checkout online (Mercado Pago)
  * por horário de funcionamento configurável no Painel Admin.
  */
 
