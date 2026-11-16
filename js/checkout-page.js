@@ -1184,7 +1184,7 @@
     if (el) el.value = val;
   }
 
-  function validateCheckoutForm() {
+  function validateCheckoutForm(skipCard) {
     const name = getVal('chk-name');
     const email = getVal('chk-email');
     const phone = getVal('chk-phone').replace(/\D/g, '');
@@ -1228,7 +1228,7 @@
       return false;
     }
 
-    if (selectedPaymentMethod === 'card') {
+    if (selectedPaymentMethod === 'card' && !skipCard) {
       const cardNum = getVal('chk-card-number').replace(/\D/g, '');
       const cardName = getVal('chk-card-name');
       const cardExp = getVal('chk-card-expiry');
@@ -1807,7 +1807,8 @@
   }
 
   async function submitCardViaWhatsApp() {
-    if (!validateCheckoutForm()) {
+    // Não valida os campos do cartão (estão ocultos): só cliente, endereço e frete.
+    if (!validateCheckoutForm(true)) {
       if (!validateStep1()) goToStep(1);
       else if (!validateStep2() || !validateStep3()) goToStep(2);
       return;
