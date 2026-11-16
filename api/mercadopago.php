@@ -909,13 +909,12 @@ if ($action === 'process_card') {
         'external_reference' => $orderCode,
         'notification_url' => $webhookUrl,
         'statement_descriptor' => !empty($settings['statementDescriptor']) ? $settings['statementDescriptor'] : 'NT ELEGANZ',
-        // 3-D Secure 2.0: a autenticação do banco derruba a recusa por risco
-        // (cc_rejected_high_risk). Em 'optional' o MP estava recusando sem
-        // desafiar em valores altos, então forçamos 'mandatory' a partir de
-        // R$ 20 (faixa das recusas); abaixo disso mantém 'optional', pois
-        // valores pequenos já aprovam. Quando há desafio, o MP devolve
-        // three_ds_info e o frontend renderiza a validação do banco.
-        'three_d_secure_mode' => ($cardTotalAmount >= 20 ? 'mandatory' : 'optional')
+        // 3-D Secure 2.0. ATENÇÃO: forçar 'mandatory' retorna internal_error
+        // nesta conta porque o 3DS 2.0 NÃO está ativado no Mercado Pago (é uma
+        // liberação na conta, não no código). Mantemos 'optional': se/quando o
+        // dono ativar o 3DS no painel do MP, o desafio passa a funcionar sozinho
+        // (o frontend já trata three_ds_info/pending_challenge).
+        'three_d_secure_mode' => 'optional'
     ];
     if ($issuerId) {
         $cardPayload['issuer_id'] = $issuerId;
