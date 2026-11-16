@@ -910,10 +910,12 @@ if ($action === 'process_card') {
         'notification_url' => $webhookUrl,
         'statement_descriptor' => !empty($settings['statementDescriptor']) ? $settings['statementDescriptor'] : 'NT ELEGANZ',
         // 3-D Secure 2.0: a autenticação do banco derruba a recusa por risco
-        // (cc_rejected_high_risk). No modo "optional", a maioria passa sem
-        // desafio; quando o banco exige, o MP devolve three_ds_info e o
-        // frontend renderiza o desafio.
-        'three_d_secure_mode' => 'optional'
+        // (cc_rejected_high_risk). Em 'optional' o MP estava recusando sem
+        // desafiar em valores altos, então forçamos 'mandatory' a partir de
+        // R$ 20 (faixa das recusas); abaixo disso mantém 'optional', pois
+        // valores pequenos já aprovam. Quando há desafio, o MP devolve
+        // three_ds_info e o frontend renderiza a validação do banco.
+        'three_d_secure_mode' => ($cardTotalAmount >= 20 ? 'mandatory' : 'optional')
     ];
     if ($issuerId) {
         $cardPayload['issuer_id'] = $issuerId;

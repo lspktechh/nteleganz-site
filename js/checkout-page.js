@@ -1668,7 +1668,7 @@
       if (!res.ok || !data.success) {
         // Recusa por risco/segurança do banco: não perder a venda, oferecer Pix.
         const detail = data.statusDetail || '';
-        const riskDetails = ['cc_rejected_high_risk', 'cc_rejected_blacklist', 'cc_rejected_call_for_authorize', 'cc_rejected_card_disabled'];
+        const riskDetails = ['cc_rejected_high_risk', 'cc_rejected_blacklist', 'cc_rejected_call_for_authorize', 'cc_rejected_card_disabled', 'cc_rejected_3ds_mandatory', 'cc_rejected_other_reason'];
         if (riskDetails.includes(detail)) {
           offerPixFallback(data.message || 'Seu banco não autorizou a compra no cartão.');
           if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
