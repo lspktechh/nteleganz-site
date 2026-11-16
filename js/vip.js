@@ -68,7 +68,7 @@
     const savedPlan  = localStorage.getItem(STORAGE_PLAN_KEY) || 'lifetime';
     const savedName  = localStorage.getItem(STORAGE_NAME_KEY) || '';
     const savedGroup = localStorage.getItem(STORAGE_LINK_KEY) || '';
-    const savedCoup  = localStorage.getItem(STORAGE_COUPON_KEY) || 'VIP10';
+    const savedCoup  = localStorage.getItem(STORAGE_COUPON_KEY) || '';
 
     // Se já está marcado como ativo no dispositivo, renderiza imediatamente para experiência instantânea.
     // Sem token não há sessão: o servidor só reconhece o membro pelo token (ou login com senha).

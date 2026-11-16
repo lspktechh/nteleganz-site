@@ -31,8 +31,8 @@ function defaultVipSettings(): array {
         'enabled' => true,
         'monthlyPrice' => 29.90,
         'lifetimePrice' => 69.90,
-        'vipCouponCode' => 'VIP10',
-        'vipCouponDiscount' => 10,
+        'vipCouponCode' => '',
+        'vipCouponDiscount' => 0,
         'whatsappGroupLink' => 'https://chat.whatsapp.com/invite/nteleganz-vip',
         'defaultEarlyAccessHours' => 48,
         'title' => 'NT ELEGANZ VIP',
@@ -263,12 +263,19 @@ if ($action === 'save_settings' && $method === 'POST') {
         ? (float)$input['lifetimePrice']
         : (float)($current['lifetimePrice'] ?? 69.90);
 
+    $vipCouponCode = array_key_exists('vipCouponCode', $input)
+        ? strtoupper(trim((string)$input['vipCouponCode']))
+        : (string)($current['vipCouponCode'] ?? '');
+    $vipCouponDiscount = array_key_exists('vipCouponDiscount', $input)
+        ? max(0, (float)$input['vipCouponDiscount'])
+        : (float)($current['vipCouponDiscount'] ?? 0);
+
     $updated = [
         'enabled' => isset($input['enabled']) ? (bool)$input['enabled'] : ($current['enabled'] ?? true),
         'monthlyPrice' => round($monthlyPrice, 2),
         'lifetimePrice' => round($lifetimePrice, 2),
-        'vipCouponCode' => strtoupper(trim((string)($input['vipCouponCode'] ?? ($current['vipCouponCode'] ?? 'VIP10')))),
-        'vipCouponDiscount' => max(0, (float)($input['vipCouponDiscount'] ?? ($current['vipCouponDiscount'] ?? 10))),
+        'vipCouponCode' => $vipCouponCode,
+        'vipCouponDiscount' => $vipCouponDiscount,
         'whatsappGroupLink' => trim((string)($input['whatsappGroupLink'] ?? ($current['whatsappGroupLink'] ?? ''))),
         'defaultEarlyAccessHours' => max(1, (int)($input['defaultEarlyAccessHours'] ?? ($current['defaultEarlyAccessHours'] ?? 48))),
         'title' => trim((string)($input['title'] ?? ($current['title'] ?? 'NT ELEGANZ VIP'))),
@@ -704,7 +711,12 @@ if ($action === 'login' && $method === 'POST') {
 
 // ── 7. LISTAGEM DE MEMBROS VIP (Somente Admin) ──
 if ($action === 'list_members') {
-    if (!nte_is_admin()) {
+    $tokenCandidate = trim((string)($_GET['token'] ?? ''));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
         http_response_code(403);
         echo json_encode(['error' => 'Acesso não autorizado.']);
         exit;
@@ -756,14 +768,19 @@ if ($action === 'list_members') {
 
 // ── 8. ATIVAÇÃO / CANCELAMENTO MANUAL DE MEMBRO (Somente Admin) ──
 if ($action === 'toggle_member' && $method === 'POST') {
-    if (!nte_is_admin()) {
+    $raw = file_get_contents('php://input');
+    $input = $raw ? json_decode($raw, true) : null;
+    $tokenCandidate = trim((string)($input['token'] ?? ($_GET['token'] ?? '')));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
         http_response_code(403);
         echo json_encode(['error' => 'Acesso não autorizado.']);
         exit;
     }
 
-    $raw = file_get_contents('php://input');
-    $input = $raw ? json_decode($raw, true) : null;
     $subId = trim((string)($input['id'] ?? ''));
     $newStatus = trim((string)($input['status'] ?? 'active')); // 'active' ou 'cancelled'
 
@@ -842,13 +859,19 @@ if ($action === 'toggle_member' && $method === 'POST') {
 // ── 9. REDEFINIR SENHA DE UM MEMBRO (Somente Admin) ──
 // Para o membro que esqueceu a senha: o dono define uma nova e combina com ele pelo WhatsApp.
 if ($action === 'set_password' && $method === 'POST') {
-    if (!nte_is_admin()) {
+    $raw = file_get_contents('php://input');
+    $input = $raw ? json_decode($raw, true) : null;
+    $tokenCandidate = trim((string)($input['token'] ?? ($_GET['token'] ?? '')));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
         http_response_code(403);
         echo json_encode(['error' => 'Acesso não autorizado.']);
         exit;
     }
-    $raw = file_get_contents('php://input');
-    $input = $raw ? json_decode($raw, true) : null;
+
     $subId = trim((string)($input['id'] ?? ''));
     $newPassword = (string)($input['password'] ?? '');
     $passwordError = vipPasswordError($newPassword);
@@ -877,6 +900,151 @@ if ($action === 'set_password' && $method === 'POST') {
     }
     saveVipSubscriptions($allSubs);
     echo json_encode(['success' => true, 'message' => 'Senha do membro atualizada.']);
+    exit;
+}
+
+// ── 10. GERAR PIX DE RENOVACAO PARA MENSALISTA (Somente Admin) ──
+if ($action === 'generate_renewal_pix' && $method === 'POST') {
+    $raw = file_get_contents('php://input');
+    $input = $raw ? json_decode($raw, true) : null;
+    if (!is_array($input)) {
+        http_response_code(400);
+        echo json_encode(['error' => 'Dados inválidos.']);
+        exit;
+    }
+
+    $tokenCandidate = trim((string)($input['token'] ?? ($_GET['token'] ?? '')));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Acesso não autorizado. Faça login no painel.']);
+        exit;
+    }
+
+    $memberId = trim((string)($input['memberId'] ?? ($input['id'] ?? '')));
+    if ($memberId === '') {
+        http_response_code(400);
+        echo json_encode(['error' => 'ID do membro não informado.']);
+        exit;
+    }
+
+    $allSubs = readVipSubscriptions();
+    $targetIdx = -1;
+    foreach ($allSubs as $idx => $s) {
+        if (($s['id'] ?? '') === $memberId || ($s['subCode'] ?? '') === $memberId) {
+            $targetIdx = $idx;
+            break;
+        }
+    }
+
+    if ($targetIdx === -1) {
+        http_response_code(404);
+        echo json_encode(['error' => 'Membro VIP não encontrado.']);
+        exit;
+    }
+
+    $member = &$allSubs[$targetIdx];
+    $cust = $member['customer'] ?? [];
+    $custName = trim((string)($cust['name'] ?? 'Cliente VIP'));
+    $custEmail = trim((string)($cust['email'] ?? ''));
+    $custPhone = trim((string)($cust['phone'] ?? ''));
+    $custCpf = preg_replace('/\D/', '', (string)($cust['cpf'] ?? ''));
+
+    $settings = readVipSettings();
+    $amount = isset($input['amount']) && (float)$input['amount'] > 0
+        ? round((float)$input['amount'], 2)
+        : (float)($settings['monthlyPrice'] ?? 29.90);
+
+    if ($amount <= 0) $amount = 29.90;
+
+    $renewalCode = 'VIP-REN-' . rand(1000, 9999) . '-' . substr(md5(uniqid()), 0, 4);
+    $accessToken = getMercadoPagoAccessToken();
+    $webhookUrl = 'https://nteleganz.com.br/api/mercadopago_webhook.php';
+
+    $cleanPhoneDigits = preg_replace('/\D/', '', $custPhone);
+    $areaCode = strlen($cleanPhoneDigits) >= 10 ? substr($cleanPhoneDigits, 0, 2) : '11';
+    $phoneNum = strlen($cleanPhoneDigits) >= 10 ? substr($cleanPhoneDigits, 2) : ($cleanPhoneDigits ?: '999999999');
+
+    $payer = [
+        'email' => $custEmail ?: 'cliente@nteleganz.com.br',
+        'first_name' => explode(' ', $custName)[0] ?: 'Cliente',
+        'last_name' => explode(' ', $custName)[1] ?? 'VIP',
+        'phone' => [
+            'area_code' => $areaCode,
+            'number' => $phoneNum
+        ]
+    ];
+    if ($custCpf !== '') {
+        $payer['identification'] = [
+            'type' => 'CPF',
+            'number' => $custCpf
+        ];
+    }
+
+    $description = "NT Eleganz - Renovacao Mensal VIP (30 dias de acesso)";
+    $additionalInfo = [
+        'items' => [[
+            'id' => 'nt-vip-renewal',
+            'title' => 'Renovacao VIP Mensal - NT Eleganz',
+            'description' => 'Renovacao da Assinatura VIP NT Eleganz por mais 30 dias',
+            'category_id' => 'services',
+            'quantity' => 1,
+            'unit_price' => $amount
+        ]],
+        'payer' => $payer
+    ];
+
+    $pixPayload = [
+        'transaction_amount' => $amount,
+        'description' => $description,
+        'additional_info' => $additionalInfo,
+        'payment_method_id' => 'pix',
+        'payer' => $payer,
+        'external_reference' => $renewalCode,
+        'notification_url' => $webhookUrl,
+        'statement_descriptor' => 'NT VIP REN'
+    ];
+
+    $res = callMercadoPago(MP_PAYMENTS_URL, 'POST', $pixPayload, $accessToken, 'vip-ren-' . $renewalCode);
+    $payData = $res['data'] ?? [];
+
+    if ($res['httpCode'] >= 400 || empty($payData['id'])) {
+        http_response_code(400);
+        echo json_encode([
+            'success' => false,
+            'error' => $payData['message'] ?? 'Erro ao gerar Pix de renovacao no Mercado Pago.'
+        ]);
+        exit;
+    }
+
+    $paymentId = (string)$payData['id'];
+    $poi = $payData['point_of_interaction']['transaction_data'] ?? [];
+    $qrCode = $poi['qr_code'] ?? '';
+    $qrCodeBase64 = $poi['qr_code_base64'] ?? '';
+    $ticketUrl = $poi['ticket_url'] ?? '';
+
+    // Salva informacao de renovacao pendente no membro
+    $member['renewalCode'] = $renewalCode;
+    $member['renewalPaymentId'] = $paymentId;
+    $member['renewalAmount'] = $amount;
+    $member['renewalCreatedAt'] = date('c');
+    $member['updatedAt'] = date('c');
+
+    saveVipSubscriptions($allSubs);
+
+    echo json_encode([
+        'success' => true,
+        'renewalCode' => $renewalCode,
+        'paymentId' => $paymentId,
+        'amount' => $amount,
+        'amountFormatted' => 'R$ ' . number_format($amount, 2, ',', '.'),
+        'qrCode' => $qrCode,
+        'qrCodeBase64' => $qrCodeBase64,
+        'ticketUrl' => $ticketUrl
+    ]);
     exit;
 }
 

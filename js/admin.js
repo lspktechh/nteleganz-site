@@ -6037,8 +6037,8 @@ window.showConfirm = function (msg, callback) {
           setV('vip-early-access-hours', s.defaultEarlyAccessHours || 48);
           setV('vip-enabled-status', s.enabled ? 'true' : 'false');
           setV('vip-whatsapp-link', s.whatsappGroupLink || '');
-          setV('vip-coupon-code', s.vipCouponCode || 'VIP10');
-          setV('vip-coupon-discount', s.vipCouponDiscount || 10);
+          setV('vip-coupon-code', (s.vipCouponCode !== undefined && s.vipCouponCode !== null) ? s.vipCouponCode : '');
+          setV('vip-coupon-discount', (s.vipCouponDiscount !== undefined && s.vipCouponDiscount !== null && s.vipCouponDiscount !== '') ? s.vipCouponDiscount : 0);
           setV('vip-title', s.title || 'NT ELEGANZ VIP');
           setV('vip-subtitle', s.subtitle || '');
         }
@@ -6063,7 +6063,18 @@ window.showConfirm = function (msg, callback) {
         }
 
         allVipMembers = Array.isArray(mData.members) ? mData.members : [];
-        renderVipMembersTable(allVipMembers);
+
+        // Garante que o catálogo de produtos esteja disponível para a aba de produtos VIP
+        if ((!allProducts || !allProducts.length) && window.ntDB?.products?.getAll) {
+          try {
+            allProducts = await window.ntDB.products.getAll();
+          } catch (e) {
+            console.error('Erro ao carregar produtos para a aba VIP:', e);
+          }
+        }
+
+        renderVipProductsSection();
+        applyVipMemberFilters();
       }
     } catch (err) {
       console.error('Erro ao carregar painel VIP:', err);
@@ -6093,6 +6104,10 @@ window.showConfirm = function (msg, callback) {
       const whatsappGroupLink = (linkInput?.value || '').trim();
       const token = getAnyAdminToken();
 
+      const couponVal = (document.getElementById('vip-coupon-code')?.value || '').trim().toUpperCase();
+      const discountRaw = (document.getElementById('vip-coupon-discount')?.value || '').trim();
+      const discountVal = discountRaw === '' ? 0 : Math.max(0, parseFloat(discountRaw) || 0);
+
       const payload = {
         token: token,
         monthlyPrice: getNum('vip-monthly-price', 29.90),
@@ -6100,8 +6115,8 @@ window.showConfirm = function (msg, callback) {
         defaultEarlyAccessHours: parseInt(document.getElementById('vip-early-access-hours')?.value || '48', 10) || 48,
         enabled: document.getElementById('vip-enabled-status')?.value !== 'false',
         whatsappGroupLink: whatsappGroupLink,
-        vipCouponCode: (document.getElementById('vip-coupon-code')?.value || 'VIP10').trim().toUpperCase(),
-        vipCouponDiscount: parseFloat(document.getElementById('vip-coupon-discount')?.value || '10') || 10,
+        vipCouponCode: couponVal,
+        vipCouponDiscount: discountVal,
         title: (document.getElementById('vip-title')?.value || 'NT ELEGANZ VIP').trim(),
         subtitle: (document.getElementById('vip-subtitle')?.value || '').trim()
       };
@@ -6137,18 +6152,99 @@ window.showConfirm = function (msg, callback) {
     }
   };
 
+  let currentVipTabFilter = 'all';
+
+  window.filterVipMembersByTab = function(filter, triggerBtn) {
+    currentVipTabFilter = filter;
+    document.querySelectorAll('.btn-filter-vip').forEach(b => {
+      b.classList.remove('active');
+    });
+    if (triggerBtn) triggerBtn.classList.add('active');
+    applyVipMemberFilters();
+  };
+
+  function applyVipMemberFilters() {
+    const q = (document.getElementById('vip-member-search')?.value || '').toLowerCase().trim();
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    let list = Array.isArray(allVipMembers) ? [...allVipMembers] : [];
+
+    if (currentVipTabFilter === 'monthly') {
+      list = list.filter(m => m.plan !== 'lifetime');
+    } else if (currentVipTabFilter === 'lifetime') {
+      list = list.filter(m => m.plan === 'lifetime');
+    } else if (currentVipTabFilter === 'expired') {
+      list = list.filter(m => {
+        if (m.plan === 'lifetime' || !m.expiresAt) return false;
+        const exp = new Date(m.expiresAt);
+        exp.setHours(0,0,0,0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        return diff < 0 || m.status === 'expired';
+      });
+    } else if (currentVipTabFilter === 'expiring') {
+      list = list.filter(m => {
+        if (m.plan === 'lifetime' || !m.expiresAt) return false;
+        const exp = new Date(m.expiresAt);
+        exp.setHours(0,0,0,0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        return diff >= 0 && diff <= 5 && m.status === 'active';
+      });
+    }
+
+    if (q) {
+      list = list.filter(m => {
+        const name = (m.customer?.name || '').toLowerCase();
+        const phone = (m.customer?.phone || '').toLowerCase();
+        const email = (m.customer?.email || '').toLowerCase();
+        const insta = (m.customer?.instagram || '').toLowerCase();
+        const code = (m.subCode || '').toLowerCase();
+        return name.includes(q) || phone.includes(q) || email.includes(q) || insta.includes(q) || code.includes(q);
+      });
+    }
+
+    renderVipMembersTable(list);
+  }
+
+  window.filterVipMembersTable = function() {
+    applyVipMemberFilters();
+  };
+
   function renderVipMembersTable(members) {
     const tbody = document.getElementById('vip-members-tbody');
     if (!tbody) return;
 
+    // Atualiza contadores dos filtros rápidos na lista total
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    let expiredCount = 0;
+    let expiringCount = 0;
+
+    (allVipMembers || []).forEach(m => {
+      if (m.plan !== 'lifetime' && m.expiresAt) {
+        const exp = new Date(m.expiresAt);
+        exp.setHours(0,0,0,0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        if (diff < 0 || m.status === 'expired') {
+          expiredCount++;
+        } else if (diff >= 0 && diff <= 5 && m.status === 'active') {
+          expiringCount++;
+        }
+      }
+    });
+
+    const expBadge = document.getElementById('vip-count-expired');
+    if (expBadge) expBadge.textContent = expiredCount;
+    const expSoonBadge = document.getElementById('vip-count-expiring');
+    if (expSoonBadge) expSoonBadge.textContent = expiringCount;
+
     if (!members || !members.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--text-muted); font-size:13px;">Nenhum assinante VIP cadastrado até o momento.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:32px; color:var(--text-muted); font-size:13px;">Nenhum assinante VIP encontrado com os filtros atuais.</td></tr>';
       return;
     }
 
     tbody.innerHTML = members.map(m => {
       const cust = m.customer || {};
-      // Tudo que vem do cadastro público é escapado: o cliente digita esses campos.
       const name = escHtml(cust.name || 'Cliente');
       const rawInsta = (cust.instagram || '').trim();
       const cleanInsta = escHtml(rawInsta.replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''));
@@ -6156,7 +6252,8 @@ window.showConfirm = function (msg, callback) {
       const rawPhone = escHtml(cust.phone || '');
       const cleanPhone = String(cust.phone || '').replace(/\D/g, '');
       const email = escHtml(cust.email || '—');
-      const planBadge = (m.plan === 'lifetime')
+      const isLifetime = (m.plan === 'lifetime');
+      const planBadge = isLifetime
         ? '<span style="background:#fef9e7; color:#b45309; border:1px solid #fde68a; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">VITALÍCIO</span>'
         : '<span style="background:#f3f4f6; color:#374151; border:1px solid #e5e7eb; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600;">MENSAL</span>';
 
@@ -6166,15 +6263,32 @@ window.showConfirm = function (msg, callback) {
       const statusMap = {
         active: '<span style="background:#dcfce7; color:#15803d; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Ativo</span>',
         pending: '<span style="background:#fef3c7; color:#b45309; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Pendente</span>',
-        expired: '<span style="background:#f3f4f6; color:#6b7280; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Expirado</span>',
+        expired: '<span style="background:#fee2e2; color:#b91c1c; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Expirado</span>',
         cancelled: '<span style="background:#fee2e2; color:#b91c1c; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Cancelado</span>'
       };
       const statusBadge = statusMap[m.status] || m.status;
 
       const startedFormatted = m.startedAt ? new Date(m.startedAt).toLocaleDateString('pt-BR') : '—';
-      const expFormatted = (m.plan === 'lifetime')
+      const expFormatted = isLifetime
         ? 'Permanente'
         : (m.expiresAt ? new Date(m.expiresAt).toLocaleDateString('pt-BR') : '—');
+
+      let expiryDetail = '';
+      if (!isLifetime && m.expiresAt) {
+        const exp = new Date(m.expiresAt);
+        exp.setHours(0,0,0,0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        if (diff < 0) {
+          const abs = Math.abs(diff);
+          expiryDetail = `<div style="margin-top:3px;"><span style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; padding:2px 6px; border-radius:8px; font-size:10px; font-weight:700;">Vencido há ${abs} ${abs === 1 ? 'dia' : 'dias'}</span></div>`;
+        } else if (diff === 0) {
+          expiryDetail = `<div style="margin-top:3px;"><span style="background:#fffbeb; color:#b45309; border:1px solid #fde68a; padding:2px 6px; border-radius:8px; font-size:10px; font-weight:700;">Vence hoje</span></div>`;
+        } else if (diff <= 5) {
+          expiryDetail = `<div style="margin-top:3px;"><span style="background:#fffbeb; color:#b45309; border:1px solid #fde68a; padding:2px 6px; border-radius:8px; font-size:10px; font-weight:600;">Vence em ${diff} ${diff === 1 ? 'dia' : 'dias'}</span></div>`;
+        } else {
+          expiryDetail = `<div style="margin-top:3px;"><span style="background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; padding:2px 6px; border-radius:8px; font-size:10px; font-weight:600;">Vence em ${diff} dias</span></div>`;
+        }
+      }
 
       const phoneLink = cleanPhone ? `<a href="https://wa.me/55${cleanPhone}" target="_blank" style="color:var(--text-secondary); text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:11px;"><span>${rawPhone}</span></a>` : '—';
 
@@ -6184,7 +6298,10 @@ window.showConfirm = function (msg, callback) {
         ? `<button type="button" class="btn btn-secondary btn-sm" onclick="toggleVipMemberStatus('${safeId}', 'cancelled')" style="padding:4px 8px; font-size:11px; height:auto; color:#b91c1c;">Cancelar</button>`
         : `<button type="button" class="btn btn-primary btn-sm" onclick="toggleVipMemberStatus('${safeId}', 'active')" style="padding:4px 8px; font-size:11px; height:auto;">Ativar</button>`;
       const passwordBtn = `<button type="button" class="btn btn-secondary btn-sm" onclick="setVipMemberPassword('${safeId}')" title="${m.hasPassword ? 'Redefinir a senha do membro' : 'Este membro ainda não tem senha'}" style="padding:4px 8px; font-size:11px; height:auto;">${m.hasPassword ? 'Nova senha' : 'Definir senha'}</button>`;
-      const actionBtn = `<div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${passwordBtn}${statusBtn}</div>`;
+      const cobrarBtn = !isLifetime
+        ? `<button type="button" class="btn btn-sm" onclick="openVipRenewalModal('${safeId}')" style="padding:4px 8px; font-size:11px; height:auto; background:#16a34a; border:1px solid #15803d; color:#fff; font-weight:600;" title="Cobrar mensalidade e gerar Pix">Cobrar</button>`
+        : '';
+      const actionBtn = `<div style="display:inline-flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">${cobrarBtn}${passwordBtn}${statusBtn}</div>`;
 
       return `
         <tr style="border-bottom:1px solid var(--border); font-size:13px;">
@@ -6201,6 +6318,7 @@ window.showConfirm = function (msg, callback) {
           <td style="padding:12px;">
             <div style="font-size:12px;">Início: ${startedFormatted}</div>
             <div style="font-size:11px; color:var(--text-muted);">Venc: ${expFormatted}</div>
+            ${expiryDetail}
           </td>
           <td style="padding:12px; text-align:right;">${actionBtn}</td>
         </tr>
@@ -6208,20 +6326,631 @@ window.showConfirm = function (msg, callback) {
     }).join('');
   }
 
-  window.filterVipMembersTable = function() {
-    const q = (document.getElementById('vip-member-search')?.value || '').toLowerCase().trim();
-    if (!q) {
-      renderVipMembersTable(allVipMembers);
+  // ── GESTÃO DE RENOVAÇÃO & COBRANÇA PIX (MENSALISTAS) ──
+  let activeRenewalMember = null;
+  let activeRenewalPixData = null;
+
+  window.openVipRenewalManagementModal = function() {
+    openVipRenewalModal(null);
+  };
+
+  window.openVipRenewalModal = function(memberId) {
+    const modal = document.getElementById('vip-renewal-modal');
+    if (!modal) return;
+
+    const select = document.getElementById('vip-renewal-member-select');
+    if (!select) return;
+
+    const monthlyList = (allVipMembers || []).filter(m => m.plan !== 'lifetime');
+    if (!monthlyList.length) {
+      alert('Não há assinantes do plano mensal cadastrados.');
       return;
     }
-    const filtered = allVipMembers.filter(m => {
-      const name = (m.customer?.name || '').toLowerCase();
-      const phone = (m.customer?.phone || '').toLowerCase();
-      const email = (m.customer?.email || '').toLowerCase();
-      const insta = (m.customer?.instagram || '').toLowerCase();
-      return name.includes(q) || phone.includes(q) || email.includes(q) || insta.includes(q);
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+
+    // Ordena: primeiro os vencidos, depois os que vencem em breve, depois os demais
+    monthlyList.sort((a, b) => {
+      const aExp = a.expiresAt ? new Date(a.expiresAt) : new Date(0);
+      const bExp = b.expiresAt ? new Date(b.expiresAt) : new Date(0);
+      return aExp - bExp;
     });
-    renderVipMembersTable(filtered);
+
+    select.innerHTML = monthlyList.map(m => {
+      const name = m.customer?.name || m.customer?.instagram || 'Cliente';
+      const phone = m.customer?.phone || '';
+      let statusDesc = '';
+      if (m.expiresAt) {
+        const exp = new Date(m.expiresAt);
+        exp.setHours(0,0,0,0);
+        const diff = Math.round((exp - today) / (1000 * 60 * 60 * 24));
+        if (diff < 0) statusDesc = `[Vencido há ${Math.abs(diff)}d]`;
+        else if (diff === 0) statusDesc = '[Vence hoje]';
+        else if (diff <= 5) statusDesc = `[Vence em ${diff}d]`;
+        else statusDesc = `[Vence em ${diff}d]`;
+      }
+      return `<option value="${escHtml(m.id)}">${statusDesc} ${escHtml(name)} (${escHtml(phone)})</option>`;
+    }).join('');
+
+    if (memberId) {
+      select.value = memberId;
+    }
+
+    modal.classList.add('open');
+    onVipRenewalMemberSelected();
+  };
+
+  window.closeVipRenewalModal = function() {
+    const modal = document.getElementById('vip-renewal-modal');
+    if (modal) modal.classList.remove('open');
+    activeRenewalMember = null;
+    activeRenewalPixData = null;
+  };
+
+  window.onVipRenewalMemberSelected = function() {
+    const select = document.getElementById('vip-renewal-member-select');
+    const memberId = select?.value;
+    activeRenewalMember = (allVipMembers || []).find(m => m.id === memberId) || null;
+    activeRenewalPixData = null;
+
+    const pixBox = document.getElementById('vip-renewal-pix-box');
+    if (pixBox) pixBox.style.display = 'none';
+    const qrImg = document.getElementById('vip-renewal-qr-img');
+    if (qrImg) qrImg.style.display = 'none';
+    const pixCodeInput = document.getElementById('vip-renewal-pix-code');
+    if (pixCodeInput) pixCodeInput.value = '';
+
+    const summaryEl = document.getElementById('vip-renewal-member-summary');
+    if (!summaryEl || !activeRenewalMember) return;
+
+    const m = activeRenewalMember;
+    const name = m.customer?.name || 'Cliente';
+    const phone = m.customer?.phone || '';
+    const insta = m.customer?.instagram || '';
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    const expDate = m.expiresAt ? new Date(m.expiresAt) : null;
+    let diffDays = null;
+    let statusNotice = '';
+
+    if (expDate && !isNaN(expDate.getTime())) {
+      expDate.setHours(0,0,0,0);
+      diffDays = Math.round((expDate - today) / (1000 * 60 * 60 * 24));
+      const expFmt = new Date(m.expiresAt).toLocaleDateString('pt-BR');
+
+      if (diffDays < 0) {
+        const abs = Math.abs(diffDays);
+        statusNotice = `<div style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px; margin-top:8px;">Mensalidade vencida há ${abs} ${abs === 1 ? 'dia' : 'dias'} (Venceu em ${expFmt})</div>`;
+      } else if (diffDays === 0) {
+        statusNotice = `<div style="background:#fffbeb; border:1px solid #fde68a; color:#b45309; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px; margin-top:8px;">Mensalidade vence hoje (em ${expFmt})</div>`;
+      } else if (diffDays <= 5) {
+        statusNotice = `<div style="background:#fffbeb; border:1px solid #fde68a; color:#b45309; padding:8px 12px; border-radius:6px; font-weight:700; font-size:12px; margin-top:8px;">Mensalidade vence em ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'} (em ${expFmt})</div>`;
+      } else {
+        statusNotice = `<div style="background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; padding:8px 12px; border-radius:6px; font-weight:600; font-size:12px; margin-top:8px;">Mensalidade ativa. Vence em ${diffDays} dias (em ${expFmt})</div>`;
+      }
+    }
+
+    summaryEl.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:8px;">
+        <div>
+          <div style="font-weight:700; font-size:14px; color:var(--text-primary);">${escHtml(name)}</div>
+          <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
+            ${insta ? 'Instagram: ' + escHtml(insta) + ' &bull; ' : ''}WhatsApp: ${escHtml(phone)}
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <span style="background:#f3f4f6; color:#374151; border:1px solid #e5e7eb; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">PLANO MENSAL</span>
+        </div>
+      </div>
+      ${statusNotice}
+    `;
+
+    const monthlyPriceInput = document.getElementById('vip-monthly-price');
+    const configuredPrice = monthlyPriceInput ? monthlyPriceInput.value : '29,90';
+    const renewalAmountInput = document.getElementById('vip-renewal-amount');
+    if (renewalAmountInput) {
+      renewalAmountInput.value = configuredPrice || '29,90';
+    }
+
+    updateVipRenewalMessageText();
+  };
+
+  function buildRenewalMessageString(member, amountText, pixCode = '') {
+    if (!member) return '';
+    const name = (member.customer?.name || '').trim() || 'cliente';
+    const firstName = name.split(' ')[0];
+    const expDate = member.expiresAt ? new Date(member.expiresAt) : null;
+    const expFmt = expDate ? expDate.toLocaleDateString('pt-BR') : '';
+
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    let diffDays = null;
+    let statusSentence = '';
+
+    if (expDate && !isNaN(expDate.getTime())) {
+      expDate.setHours(0,0,0,0);
+      diffDays = Math.round((expDate - today) / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) {
+        const abs = Math.abs(diffDays);
+        statusSentence = `Passando para avisar que a sua assinatura mensal da Area VIP NT Eleganz venceu ha ${abs} ${abs === 1 ? 'dia' : 'dias'} (em ${expFmt}).`;
+      } else if (diffDays === 0) {
+        statusSentence = `Passando para avisar que a sua assinatura mensal da Area VIP NT Eleganz vence hoje (${expFmt}).`;
+      } else {
+        statusSentence = `Passando para avisar que a sua assinatura mensal da Area VIP NT Eleganz vence em ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'} (em ${expFmt}).`;
+      }
+    } else {
+      statusSentence = 'Passando para falar sobre a renovacao da sua assinatura da Area VIP NT Eleganz.';
+    }
+
+    const pixBlock = pixCode
+      ? `Chave Pix Copia e Cola:\n${pixCode}\n\nComo pagar:\n1. Abra o aplicativo do seu banco\n2. Escolha a opcao Pix Copia e Cola\n3. Cole o codigo acima e confirme o pagamento`
+      : `[Clique no botao "Gerar Codigo Pix" para gerar o Pix copia e cola e inclui-lo automaticamente aqui]`;
+
+    return `Ola, ${firstName}! Tudo bem?
+
+${statusSentence}
+
+Para continuar aproveitando o acesso antecipado aos novos drops, pecas exclusivas e todos os beneficios VIP, basta efetuar o pagamento da renovacao no valor de R$ ${amountText}.
+
+${pixBlock}
+
+Assim que o pagamento for aprovado, seu acesso e estendido automaticamente por mais 30 dias.
+
+Qualquer duvida, estou a disposicao!
+NT Eleganz`;
+  }
+
+  function updateVipRenewalMessageText() {
+    const msgEl = document.getElementById('vip-renewal-message');
+    if (!msgEl || !activeRenewalMember) return;
+    const amountVal = document.getElementById('vip-renewal-amount')?.value || '29,90';
+    const pixCode = activeRenewalPixData?.qrCode || '';
+    msgEl.value = buildRenewalMessageString(activeRenewalMember, amountVal, pixCode);
+  }
+
+  window.generateVipRenewalPix = async function() {
+    if (!activeRenewalMember) {
+      alert('Selecione um membro mensal.');
+      return;
+    }
+
+    const btn = document.getElementById('btn-generate-vip-pix');
+    const amountRaw = (document.getElementById('vip-renewal-amount')?.value || '29,90').replace(/[^\d,\.]/g, '');
+    const amountNum = parseFloat(amountRaw.replace(/\./g, '').replace(',', '.')) || 29.90;
+    const token = getAnyAdminToken();
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Gerando Pix…';
+    }
+
+    try {
+      const res = await fetch('../api/vip.php?action=generate_renewal_pix', {
+        method: 'POST',
+        headers: await adminApiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          token: token,
+          memberId: activeRenewalMember.id,
+          amount: amountNum
+        })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        activeRenewalPixData = data;
+        const pixBox = document.getElementById('vip-renewal-pix-box');
+        if (pixBox) pixBox.style.display = 'block';
+
+        const pixInput = document.getElementById('vip-renewal-pix-code');
+        if (pixInput) pixInput.value = data.qrCode || '';
+
+        const qrImg = document.getElementById('vip-renewal-qr-img');
+        if (qrImg && data.qrCodeBase64) {
+          qrImg.src = 'data:image/png;base64,' + data.qrCodeBase64;
+          qrImg.style.display = 'block';
+        }
+
+        updateVipRenewalMessageText();
+        showToast('check', 'Pix Gerado!', 'Código Copia e Cola pronto para envio.');
+      } else {
+        alert(data.error || 'Erro ao gerar Pix de renovação.');
+      }
+    } catch (e) {
+      console.error('Erro ao gerar Pix:', e);
+      alert('Erro de conexão ao gerar Pix.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Gerar Código Pix';
+      }
+    }
+  };
+
+  window.copyVipPixCode = function() {
+    const code = document.getElementById('vip-renewal-pix-code')?.value || activeRenewalPixData?.qrCode;
+    if (!code) {
+      alert('Gere o código Pix primeiro.');
+      return;
+    }
+    navigator.clipboard.writeText(code).then(() => {
+      const fb = document.getElementById('vip-renewal-feedback');
+      if (fb) {
+        fb.textContent = 'Código Pix Copia e Cola copiado para a área de transferência!';
+        setTimeout(() => { fb.textContent = ''; }, 3000);
+      }
+      showToast('check', 'Pix copiado!', 'Código Pix copiado com sucesso.');
+    });
+  };
+
+  window.copyVipRenewalMessage = function() {
+    const text = document.getElementById('vip-renewal-message')?.value;
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      const fb = document.getElementById('vip-renewal-feedback');
+      if (fb) {
+        fb.textContent = 'Mensagem de cobrança copiada com sucesso!';
+        setTimeout(() => { fb.textContent = ''; }, 3000);
+      }
+      showToast('check', 'Mensagem copiada!', 'Texto pronto para colar no WhatsApp.');
+    });
+  };
+
+  window.sendVipRenewalWhatsApp = function() {
+    if (!activeRenewalMember) return;
+    const rawPhone = activeRenewalMember.customer?.phone || '';
+    const cleanPhone = String(rawPhone).replace(/\D/g, '');
+    const text = document.getElementById('vip-renewal-message')?.value || '';
+
+    if (!cleanPhone) {
+      alert('Este membro não possui telefone/WhatsApp cadastrado.');
+      return;
+    }
+
+    navigator.clipboard.writeText(text).catch(() => {});
+    const url = `https://wa.me/55${cleanPhone}?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
+  };
+
+  // ── GESTÃO DE PRODUTOS LIBERADOS NO VIP ──
+  window.renderVipProductsSection = function() {
+    const tbody = document.getElementById('vip-products-tbody');
+    if (!tbody) return;
+
+    const vipProducts = (allProducts || []).filter(p => productIsVipExclusive(p) || productVipDiscount(p) > 0);
+
+    if (!vipProducts.length) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" style="text-align:center; padding:32px; color:var(--text-muted); font-size:13px;">
+            Nenhum produto configurado para o VIP no momento.<br>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openAddVipProductModal()" style="margin-top:10px;">
+              Adicionar Primeiro Produto ao VIP
+            </button>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = vipProducts.map(p => {
+      const imgSrc = resolveAdminProductImg(p.image);
+      const originalPrice = escHtml(p.price || '—');
+      const baseNum = Number(p.priceNum) || fmt.parsePrice(p.price);
+      const discountPct = productVipDiscount(p);
+      const isExclusive = productIsVipExclusive(p);
+
+      let discountDisplay = '<span style="color:var(--text-muted); font-size:12px;">Sem desconto extra</span>';
+      if (discountPct > 0) {
+        const vipPriceNum = Math.round(baseNum * (100 - discountPct)) / 100;
+        const vipPriceFormatted = fmt.currency(vipPriceNum);
+        discountDisplay = `
+          <div><span style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; padding:2px 6px; border-radius:8px; font-size:11px; font-weight:700;">${discountPct}% OFF</span></div>
+          <div style="font-weight:700; color:#166534; font-size:12px; margin-top:2px;">VIP: ${vipPriceFormatted}</div>
+        `;
+      }
+
+      let durationDisplay = '';
+      if (isExclusive) {
+        const dur = String(p.vipReleaseDuration || '48');
+        if (dur === 'forever') {
+          durationDisplay = '<span style="background:#fef9e7; color:#b45309; border:1px solid #fde68a; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Permanente VIP</span>';
+        } else {
+          durationDisplay = `<span style="background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600;">Exclusivo ${dur}h</span>`;
+        }
+      } else {
+        durationDisplay = '<span style="color:var(--text-muted); font-size:12px;">Aberto (Desconto VIP ativo)</span>';
+      }
+
+      const safeId = escHtml(String(p.id));
+
+      return `
+        <tr style="border-bottom:1px solid var(--border); font-size:13px;">
+          <td style="padding:10px 12px;">
+            <img src="${escHtml(imgSrc)}" alt="${escHtml(p.name)}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" onerror="window.handleAdminThumbError(this);" />
+          </td>
+          <td style="padding:10px 12px;">
+            <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">${escHtml(p.brand || '—')}</div>
+            <div style="font-weight:600; color:var(--text-primary);"><a href="/products/?id=${encodeURIComponent(p.id)}" target="_blank" style="color:inherit; text-decoration:none;">${escHtml(p.name || '—')}</a></div>
+          </td>
+          <td style="padding:10px 12px; font-weight:600;">${originalPrice}</td>
+          <td style="padding:10px 12px;">${discountDisplay}</td>
+          <td style="padding:10px 12px;">${durationDisplay}</td>
+          <td style="padding:10px 12px; text-align:right;">
+            <div style="display:inline-flex; gap:6px; justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openEditVipProductModal('${safeId}')" style="padding:4px 8px; font-size:11px; height:auto;">Editar</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="removeProductFromVip('${safeId}')" style="padding:4px 8px; font-size:11px; height:auto; color:#b91c1c;">Remover do VIP</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  };
+
+  window.filterVipProductsTable = function() {
+    const q = (document.getElementById('vip-product-search')?.value || '').toLowerCase().trim();
+    const tbody = document.getElementById('vip-products-tbody');
+    if (!tbody) return;
+
+    let vipProducts = (allProducts || []).filter(p => productIsVipExclusive(p) || productVipDiscount(p) > 0);
+    if (q) {
+      vipProducts = vipProducts.filter(p => (p.name || '').toLowerCase().includes(q) || (p.brand || '').toLowerCase().includes(q));
+    }
+    if (!vipProducts.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted); font-size:13px;">Nenhum produto VIP encontrado com o filtro.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = vipProducts.map(p => {
+      const imgSrc = resolveAdminProductImg(p.image);
+      const originalPrice = escHtml(p.price || '—');
+      const baseNum = Number(p.priceNum) || fmt.parsePrice(p.price);
+      const discountPct = productVipDiscount(p);
+      const isExclusive = productIsVipExclusive(p);
+      let discountDisplay = '<span style="color:var(--text-muted); font-size:12px;">Sem desconto extra</span>';
+      if (discountPct > 0) {
+        const vipPriceNum = Math.round(baseNum * (100 - discountPct)) / 100;
+        discountDisplay = `<div><span style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; padding:2px 6px; border-radius:8px; font-size:11px; font-weight:700;">${discountPct}% OFF</span></div><div style="font-weight:700; color:#166534; font-size:12px; margin-top:2px;">VIP: ${fmt.currency(vipPriceNum)}</div>`;
+      }
+      let durationDisplay = '';
+      if (isExclusive) {
+        const dur = String(p.vipReleaseDuration || '48');
+        durationDisplay = dur === 'forever'
+          ? '<span style="background:#fef9e7; color:#b45309; border:1px solid #fde68a; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:700;">Permanente VIP</span>'
+          : `<span style="background:#f0fdf4; color:#166534; border:1px solid #bbf7d0; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600;">Exclusivo ${dur}h</span>`;
+      } else {
+        durationDisplay = '<span style="color:var(--text-muted); font-size:12px;">Aberto (Desconto VIP ativo)</span>';
+      }
+      const safeId = escHtml(String(p.id));
+      return `
+        <tr style="border-bottom:1px solid var(--border); font-size:13px;">
+          <td style="padding:10px 12px;"><img src="${escHtml(imgSrc)}" alt="${escHtml(p.name)}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" onerror="window.handleAdminThumbError(this);" /></td>
+          <td style="padding:10px 12px;"><div style="font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">${escHtml(p.brand || '—')}</div><div style="font-weight:600; color:var(--text-primary);">${escHtml(p.name || '—')}</div></td>
+          <td style="padding:10px 12px; font-weight:600;">${originalPrice}</td>
+          <td style="padding:10px 12px;">${discountDisplay}</td>
+          <td style="padding:10px 12px;">${durationDisplay}</td>
+          <td style="padding:10px 12px; text-align:right;">
+            <div style="display:inline-flex; gap:6px; justify-content:flex-end;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="openEditVipProductModal('${safeId}')" style="padding:4px 8px; font-size:11px; height:auto;">Editar</button>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="removeProductFromVip('${safeId}')" style="padding:4px 8px; font-size:11px; height:auto; color:#b91c1c;">Remover do VIP</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  };
+
+  window.openAddVipProductModal = function() {
+    const modal = document.getElementById('vip-product-modal');
+    if (!modal) return;
+
+    document.getElementById('vip-product-modal-title').textContent = 'Adicionar Produto ao VIP';
+    document.getElementById('vip-p-id').value = '';
+    const selectGroup = document.getElementById('vip-p-select-group');
+    if (selectGroup) selectGroup.style.display = 'block';
+
+    const select = document.getElementById('vip-p-select');
+    if (select) {
+      const sorted = [...(allProducts || [])].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      select.innerHTML = '<option value="">-- Selecione uma peça da loja --</option>' + sorted.map(p => {
+        const isAlreadyVip = productIsVipExclusive(p) || productVipDiscount(p) > 0;
+        const tag = isAlreadyVip ? ' (Já no VIP)' : '';
+        return `<option value="${escHtml(p.id)}">${escHtml(p.brand || '')} - ${escHtml(p.name || '')} (${escHtml(p.price || '')})${tag}</option>`;
+      }).join('');
+    }
+
+    document.getElementById('vip-p-exclusive').checked = true;
+    document.getElementById('vip-p-duration').value = '48';
+    document.getElementById('vip-p-discount').value = '';
+    toggleVipProductModalDuration(true);
+
+    modal.classList.add('open');
+    onVipProductSelected();
+  };
+
+  window.openEditVipProductModal = function(productId) {
+    const modal = document.getElementById('vip-product-modal');
+    if (!modal) return;
+
+    const p = (allProducts || []).find(item => item.id === productId);
+    if (!p) {
+      alert('Produto não encontrado.');
+      return;
+    }
+
+    document.getElementById('vip-product-modal-title').textContent = 'Editar Produto no VIP';
+    document.getElementById('vip-p-id').value = p.id;
+
+    const selectGroup = document.getElementById('vip-p-select-group');
+    if (selectGroup) selectGroup.style.display = 'none';
+
+    const isExcl = productIsVipExclusive(p);
+    document.getElementById('vip-p-exclusive').checked = isExcl;
+    document.getElementById('vip-p-duration').value = p.vipReleaseDuration || '48';
+    const disc = productVipDiscount(p);
+    document.getElementById('vip-p-discount').value = disc > 0 ? String(disc) : '';
+
+    toggleVipProductModalDuration(isExcl);
+    renderVipProductPreview(p);
+    updateVipProductModalCalc();
+
+    modal.classList.add('open');
+  };
+
+  window.closeVipProductModal = function() {
+    const modal = document.getElementById('vip-product-modal');
+    if (modal) modal.classList.remove('open');
+  };
+
+  window.onVipProductSelected = function() {
+    const editId = document.getElementById('vip-p-id')?.value;
+    const select = document.getElementById('vip-p-select');
+    const pId = editId || select?.value;
+    const p = (allProducts || []).find(item => item.id === pId);
+    renderVipProductPreview(p);
+    updateVipProductModalCalc();
+  };
+
+  function renderVipProductPreview(p) {
+    const imgEl = document.getElementById('vip-p-preview-img');
+    const brandEl = document.getElementById('vip-p-preview-brand');
+    const nameEl = document.getElementById('vip-p-preview-name');
+    const priceEl = document.getElementById('vip-p-preview-price');
+
+    if (!p) {
+      if (imgEl) imgEl.src = '';
+      if (brandEl) brandEl.textContent = '—';
+      if (nameEl) nameEl.textContent = 'Selecione um produto do catálogo';
+      if (priceEl) priceEl.textContent = 'Preço: —';
+      return;
+    }
+
+    if (imgEl) imgEl.src = resolveAdminProductImg(p.image);
+    if (brandEl) brandEl.textContent = p.brand || '—';
+    if (nameEl) nameEl.textContent = p.name || '—';
+    if (priceEl) priceEl.textContent = 'Preço na Loja: ' + (p.price || '—');
+  }
+
+  window.toggleVipProductModalDuration = function(checked) {
+    const group = document.getElementById('vip-p-duration-group');
+    if (group) group.style.display = checked ? 'block' : 'none';
+  };
+
+  window.updateVipProductModalCalc = function() {
+    const previewEl = document.getElementById('vip-p-discount-preview');
+    if (!previewEl) return;
+
+    const editId = document.getElementById('vip-p-id')?.value;
+    const select = document.getElementById('vip-p-select');
+    const pId = editId || select?.value;
+    const p = (allProducts || []).find(item => item.id === pId);
+
+    const discountVal = parseFloat(document.getElementById('vip-p-discount')?.value || '0') || 0;
+    if (!p || discountVal <= 0) {
+      previewEl.textContent = '';
+      return;
+    }
+
+    const baseNum = Number(p.priceNum) || fmt.parsePrice(p.price);
+    if (!baseNum || baseNum <= 0) {
+      previewEl.textContent = '';
+      return;
+    }
+
+    const vipPriceNum = Math.round(baseNum * (100 - discountVal)) / 100;
+    previewEl.textContent = `Preço Normal: ${fmt.currency(baseNum)} | Preço VIP: ${fmt.currency(vipPriceNum)} (${discountVal}% de desconto)`;
+  };
+
+  window.saveVipProductModal = async function() {
+    const editId = document.getElementById('vip-p-id')?.value;
+    const select = document.getElementById('vip-p-select');
+    const productId = editId || select?.value;
+
+    if (!productId) {
+      alert('Selecione um produto da lista.');
+      return;
+    }
+
+    const isExcl = document.getElementById('vip-p-exclusive')?.checked || false;
+    const duration = document.getElementById('vip-p-duration')?.value || '48';
+    const discountRaw = document.getElementById('vip-p-discount')?.value || '0';
+    const discountVal = Math.max(0, Math.min(90, Math.round(parseFloat(discountRaw) || 0)));
+
+    if (!isExcl && discountVal <= 0) {
+      alert('Selecione ao menos um benefício VIP (Exclusividade de Acesso ou Desconto %).');
+      return;
+    }
+
+    const btn = document.getElementById('btn-save-vip-product');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Salvando…';
+    }
+
+    try {
+      const updateData = {
+        isVipExclusive: isExcl,
+        vipExclusive: isExcl,
+        vipReleaseDuration: isExcl ? duration : '48',
+        vipDiscountPercent: discountVal
+      };
+
+      const saved = await window.ntDB.products.update(productId, updateData);
+
+      // Atualiza allProducts localmente
+      allProducts = (allProducts || []).map(item => {
+        if (item.id === productId) {
+          return { ...item, ...(saved || {}), ...updateData };
+        }
+        return item;
+      });
+
+      renderVipProductsSection();
+      renderProductsTable();
+      closeVipProductModal();
+      showToast('check', 'Produto salvo no VIP!', 'Os benefícios VIP da peça foram atualizados com sucesso.');
+    } catch (e) {
+      console.error('Erro ao salvar produto no VIP:', e);
+      alert('Erro ao atualizar produto no banco de dados.');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Salvar Produto no VIP';
+      }
+    }
+  };
+
+  window.removeProductFromVip = async function(productId) {
+    const p = (allProducts || []).find(item => item.id === productId);
+    const pName = p ? `${p.brand || ''} ${p.name || ''}`.trim() : 'o produto';
+
+    if (!confirm(`Deseja remover "${pName}" da Área VIP? A peça voltará a ser vendida normalmente na loja sem desconto ou exclusividade VIP.`)) {
+      return;
+    }
+
+    try {
+      const updateData = {
+        isVipExclusive: false,
+        vipExclusive: false,
+        vipDiscountPercent: 0
+      };
+
+      const saved = await window.ntDB.products.update(productId, updateData);
+
+      allProducts = (allProducts || []).map(item => {
+        if (item.id === productId) {
+          return { ...item, ...(saved || {}), ...updateData };
+        }
+        return item;
+      });
+
+      renderVipProductsSection();
+      renderProductsTable();
+      showToast('check', 'Produto removido do VIP', 'A peça voltou para as configurações normais.');
+    } catch (e) {
+      console.error('Erro ao remover produto do VIP:', e);
+      alert('Erro ao remover produto do VIP.');
+    }
   };
 
   window.toggleVipMemberStatus = async function(id, newStatus) {

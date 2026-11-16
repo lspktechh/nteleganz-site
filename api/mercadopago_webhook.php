@@ -165,19 +165,47 @@ if ($orderCode !== '' && (stripos($orderCode, 'VIP-') === 0 || stripos($orderCod
         $subs = nte_vip_subscriptions();
         $found = false;
         foreach ($subs as &$s) {
-            if ($s['subCode'] === $cleanVipCode || (string)($s['mercadopagoPaymentId'] ?? '') === (string)$paymentId) {
+            $isRenewalMatch = (!empty($s['renewalCode']) && $s['renewalCode'] === $cleanVipCode) ||
+                              (!empty($s['renewalPaymentId']) && (string)$s['renewalPaymentId'] === (string)$paymentId);
+
+            if ($s['subCode'] === $cleanVipCode || (string)($s['mercadopagoPaymentId'] ?? '') === (string)$paymentId || $isRenewalMatch) {
                 if ($isApproved) {
                     $s['status'] = 'active';
                     if (empty($s['vipToken'])) {
                         $s['vipToken'] = bin2hex(random_bytes(24));
                     }
-                    $s['startedAt'] = $payment['date_approved'] ?? date('c');
-                    $s['expiresAt'] = ($s['plan'] === 'lifetime') ? null : date('c', strtotime('+30 days'));
-                    $s['mercadopagoPaymentId'] = (string)$paymentId;
+                    if ($isRenewalMatch) {
+                        $baseTimestamp = time();
+                        if (!empty($s['expiresAt'])) {
+                            $curExp = strtotime((string)$s['expiresAt']);
+                            if ($curExp > $baseTimestamp) {
+                                $baseTimestamp = $curExp;
+                            }
+                        }
+                        $newExpires = date('c', strtotime('+30 days', $baseTimestamp));
+                        $s['expiresAt'] = $newExpires;
+                        if (!isset($s['renewals']) || !is_array($s['renewals'])) {
+                            $s['renewals'] = [];
+                        }
+                        $s['renewals'][] = [
+                            'paymentId' => (string)$paymentId,
+                            'renewalCode' => $cleanVipCode,
+                            'amount' => (float)($payment['transaction_amount'] ?? ($s['renewalAmount'] ?? 29.90)),
+                            'paidAt' => $payment['date_approved'] ?? date('c'),
+                            'newExpiresAt' => $newExpires
+                        ];
+                        unset($s['renewalCode'], $s['renewalPaymentId'], $s['renewalAmount']);
+                    } else {
+                        $s['startedAt'] = $payment['date_approved'] ?? date('c');
+                        $s['expiresAt'] = ($s['plan'] === 'lifetime') ? null : date('c', strtotime('+30 days'));
+                        $s['mercadopagoPaymentId'] = (string)$paymentId;
+                    }
                     $s['updatedAt'] = date('c');
                 } elseif (in_array($status, ['rejected', 'cancelled', 'refunded', 'charged_back'])) {
-                    $s['status'] = ($status === 'rejected' || $status === 'cancelled') ? 'cancelled' : $status;
-                    $s['updatedAt'] = date('c');
+                    if (!$isRenewalMatch) {
+                        $s['status'] = ($status === 'rejected' || $status === 'cancelled') ? 'cancelled' : $status;
+                        $s['updatedAt'] = date('c');
+                    }
                 }
                 $found = true;
                 break;

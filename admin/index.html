@@ -1257,6 +1257,10 @@
             </p>
           </div>
           <div style="display:flex; gap:10px; align-items:center;">
+            <button type="button" class="btn btn-secondary" onclick="openVipRenewalManagementModal()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              Cobrança de Mensalidades
+            </button>
             <button type="button" class="btn btn-secondary" onclick="openVipBroadcast()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
               Mensagem para o Grupo
@@ -1411,13 +1415,13 @@
                 </div>
                 <div class="form-group">
                   <label>Código do Cupom VIP Exclusivo</label>
-                  <input type="text" class="form-control" id="vip-coupon-code" value="VIP10" placeholder="VIP10" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
-                  <small class="form-hint">Cupom que funciona no checkout apenas para clientes com assinatura ativa.</small>
+                  <input type="text" class="form-control" id="vip-coupon-code" value="" placeholder="Ex: VIP10 (opcional)" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
+                  <small class="form-hint">Cupom que funciona no checkout apenas para clientes com assinatura ativa (ou deixe vazio se não houver cupom).</small>
                 </div>
                 <div class="form-group">
                   <label>Porcentagem de Desconto do Cupom (%)</label>
-                  <input type="number" class="form-control" id="vip-coupon-discount" value="10" placeholder="10" min="0" max="100" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
-                  <small class="form-hint">Porcentagem de desconto aplicada nas compras da loja.</small>
+                  <input type="number" class="form-control" id="vip-coupon-discount" value="" placeholder="0" min="0" max="100" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
+                  <small class="form-hint">Porcentagem de desconto aplicada nas compras da loja (ou deixe 0).</small>
                 </div>
               </div>
               <div style="margin-top:16px; display:flex; justify-content:flex-end;">
@@ -1457,6 +1461,50 @@
             </div>
           </div>
 
+          <!-- Card: Produtos & Drops Liberados no VIP -->
+          <div class="settings-card" style="grid-column: 1 / -1;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+              <div>
+                <div class="settings-card-title" style="margin:0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                  Produtos Liberados no VIP
+                </div>
+                <div class="settings-card-desc" style="margin:4px 0 0;">
+                  Gerencie as peças que têm acesso antecipado ou desconto exclusivo para membros VIP. Tudo configurado aqui reflete imediatamente na loja.
+                </div>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <input type="text" class="form-control" id="vip-product-search" placeholder="Buscar peça por nome ou marca..." style="max-width:240px;" oninput="filterVipProductsTable()" />
+                <button type="button" class="btn btn-primary btn-sm" onclick="openAddVipProductModal()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  Adicionar Produto ao VIP
+                </button>
+              </div>
+            </div>
+
+            <div class="table-responsive" style="overflow-x:auto;">
+              <table class="admin-table" style="width:100%; border-collapse:collapse;">
+                <thead>
+                  <tr style="text-align:left; border-bottom:1px solid var(--border);">
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted); width:64px;">FOTO</th>
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted);">PRODUTO</th>
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted);">PREÇO ORIGINAL</th>
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted);">DESCONTO VIP</th>
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted);">ACESSO ANTECIPADO</th>
+                    <th style="padding:10px 12px; font-size:12px; color:var(--text-muted); text-align:right;">AÇÕES</th>
+                  </tr>
+                </thead>
+                <tbody id="vip-products-tbody">
+                  <tr>
+                    <td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">
+                      Carregando produtos do VIP...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <!-- Card 4: Tabela de Membros VIP -->
           <div class="settings-card" style="grid-column: 1 / -1;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
@@ -1476,6 +1524,16 @@
                   Atualizar
                 </button>
               </div>
+            </div>
+
+            <!-- Filtros rápidos para gerenciamento de membros / mensalidades -->
+            <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center;">
+              <span style="font-size:12px; font-weight:600; color:var(--text-muted); margin-right:4px;">Filtrar membros:</span>
+              <button type="button" class="btn btn-sm btn-filter-vip active" data-filter="all" onclick="filterVipMembersByTab('all', this)" style="padding:4px 10px; font-size:11px;">Todos</button>
+              <button type="button" class="btn btn-sm btn-filter-vip" data-filter="monthly" onclick="filterVipMembersByTab('monthly', this)" style="padding:4px 10px; font-size:11px;">Mensais</button>
+              <button type="button" class="btn btn-sm btn-filter-vip" data-filter="expired" onclick="filterVipMembersByTab('expired', this)" style="padding:4px 10px; font-size:11px; border-color:#fecaca; color:#991b1b; background:#fef2f2;">Vencidos <span id="vip-count-expired" style="background:#dc2626; color:#fff; border-radius:10px; padding:1px 6px; font-size:10px; margin-left:4px;">0</span></button>
+              <button type="button" class="btn btn-sm btn-filter-vip" data-filter="expiring" onclick="filterVipMembersByTab('expiring', this)" style="padding:4px 10px; font-size:11px; border-color:#fde68a; color:#92400e; background:#fffbeb;">Vencendo em breve <span id="vip-count-expiring" style="background:#d97706; color:#fff; border-radius:10px; padding:1px 6px; font-size:10px; margin-left:4px;">0</span></button>
+              <button type="button" class="btn btn-sm btn-filter-vip" data-filter="lifetime" onclick="filterVipMembersByTab('lifetime', this)" style="padding:4px 10px; font-size:11px;">Vitalícios</button>
             </div>
 
             <div class="table-responsive" style="overflow-x:auto;">
@@ -1966,10 +2024,164 @@
   </div>
 </div>
 
+<!-- MODAL: COBRANÇA DE MENSALIDADE VIP -->
+<div id="vip-renewal-modal" class="modal-overlay" style="z-index:260;" onclick="if(event.target===this)closeVipRenewalModal()">
+  <div class="modal" style="max-width:560px; width:100%;">
+    <div class="modal-header">
+      <div class="modal-title" style="display:flex; align-items:center; gap:8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        Cobrança de Mensalidade VIP
+      </div>
+      <button class="modal-close" onclick="closeVipRenewalModal()" aria-label="Fechar">×</button>
+    </div>
+    <div class="modal-body" style="padding:20px 24px; max-height:80vh; overflow-y:auto;">
+      <!-- Seletor de Mensalista -->
+      <div class="form-group" style="margin-bottom:16px;">
+        <label style="font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">Selecionar Assinante Mensal</label>
+        <select id="vip-renewal-member-select" class="form-control" onchange="onVipRenewalMemberSelected()"></select>
+      </div>
+
+      <!-- Resumo do Membro -->
+      <div id="vip-renewal-member-summary" style="background:#f9fafb; border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:16px;">
+        <!-- Injetado dinamicamente -->
+      </div>
+
+      <!-- Gerar Pix -->
+      <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px;">
+        <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--text-primary); display:flex; justify-content:space-between; align-items:center;">
+          <span>1. Gerar Código Pix de Renovação</span>
+          <span style="font-size:11px; font-weight:400; color:var(--text-muted);">Mercado Pago Oficial</span>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;">
+          <div style="flex:1;">
+            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Valor da Renovação (R$)</label>
+            <input type="text" class="form-control" id="vip-renewal-amount" value="29,90" placeholder="29,90" />
+          </div>
+          <div style="padding-top:18px;">
+            <button type="button" class="btn btn-primary" id="btn-generate-vip-pix" onclick="generateVipRenewalPix()" style="white-space:nowrap;">
+              Gerar Código Pix
+            </button>
+          </div>
+        </div>
+
+        <!-- Box Pix Gerado -->
+        <div id="vip-renewal-pix-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:12px; margin-top:10px;">
+          <div style="font-size:12px; font-weight:700; color:#166534; margin-bottom:6px;">Pix Copia e Cola Gerado:</div>
+          <div style="display:flex; gap:8px; align-items:center;">
+            <input type="text" id="vip-renewal-pix-code" class="form-control" readonly style="font-family:monospace; font-size:11px; background:#fff;" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="copyVipPixCode()" style="white-space:nowrap; padding:6px 12px; font-size:12px;">
+              Copiar Pix
+            </button>
+          </div>
+          <div id="vip-renewal-qr-container" style="text-align:center; margin-top:10px;">
+            <img id="vip-renewal-qr-img" src="" alt="QR Code Pix" style="max-width:140px; height:auto; border-radius:4px; border:1px solid #bbf7d0; display:none; margin:0 auto;" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Mensagem Pronta para WhatsApp -->
+      <div class="form-group" style="margin-bottom:10px;">
+        <label style="font-weight:700; font-size:13px; color:var(--text-primary); display:flex; justify-content:space-between; align-items:center;">
+          <span>2. Mensagem Pronta de Cobrança</span>
+          <span style="font-size:11px; font-weight:400; color:var(--text-muted);">Edite se desejar</span>
+        </label>
+        <textarea id="vip-renewal-message" class="form-control" rows="10" style="font-size:12.5px; line-height:1.45; resize:vertical; font-family:inherit;"></textarea>
+      </div>
+      <div id="vip-renewal-feedback" style="font-size:12px; color:#166534; min-height:18px;"></div>
+    </div>
+    <div class="modal-footer" style="flex-wrap:wrap; gap:8px;">
+      <button type="button" class="btn btn-secondary" onclick="closeVipRenewalModal()">Fechar</button>
+      <button type="button" class="btn btn-secondary" onclick="copyVipPixCode()">Copiar Somente Pix</button>
+      <button type="button" class="btn btn-secondary" onclick="copyVipRenewalMessage()">Copiar Mensagem</button>
+      <button type="button" class="btn btn-primary" id="btn-vip-renewal-send" onclick="sendVipRenewalWhatsApp()">
+        Abrir no WhatsApp
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: GERENCIAR PRODUTO NO VIP -->
+<div id="vip-product-modal" class="modal-overlay" style="z-index:260;" onclick="if(event.target===this)closeVipProductModal()">
+  <div class="modal" style="max-width:520px; width:100%;">
+    <div class="modal-header">
+      <div class="modal-title" id="vip-product-modal-title" style="display:flex; align-items:center; gap:8px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        Configurar Produto na Área VIP
+      </div>
+      <button class="modal-close" onclick="closeVipProductModal()" aria-label="Fechar">×</button>
+    </div>
+    <div class="modal-body" style="padding:20px 24px;">
+      <input type="hidden" id="vip-p-id" />
+
+      <!-- Seleção do Produto (quando adicionando novo) -->
+      <div class="form-group" id="vip-p-select-group" style="margin-bottom:16px;">
+        <label style="font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">Escolher Produto do Catálogo *</label>
+        <select id="vip-p-select" class="form-control" onchange="onVipProductSelected()"></select>
+      </div>
+
+      <!-- Preview do Produto Selecionado -->
+      <div id="vip-p-preview-card" style="display:flex; gap:12px; align-items:center; background:#f9fafb; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:18px;">
+        <img id="vip-p-preview-img" src="" alt="Produto" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'48\' height=\'48\' fill=\'%23ccc\'><rect width=\'48\' height=\'48\'/></svg>';" />
+        <div style="flex:1; min-width:0;">
+          <div id="vip-p-preview-brand" style="font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">—</div>
+          <div id="vip-p-preview-name" style="font-size:13px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Selecione um produto</div>
+          <div id="vip-p-preview-price" style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Preço: —</div>
+        </div>
+      </div>
+
+      <!-- Opções VIP -->
+      <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px;">
+        <!-- Checkbox Exclusividade -->
+        <div style="display:flex; align-items:flex-start; gap:10px; margin-bottom:14px;">
+          <input type="checkbox" id="vip-p-exclusive" onchange="toggleVipProductModalDuration(this.checked)" style="width:18px; height:18px; margin-top:2px; accent-color:#c9a84c; cursor:pointer;" />
+          <div>
+            <label for="vip-p-exclusive" style="font-size:13px; font-weight:600; color:var(--text-primary); cursor:pointer; display:block;">
+              Ativar Acesso Antecipado / Exclusividade VIP
+            </label>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+              Apenas assinantes com acesso VIP ativo podem ver e comprar a peça durante o período configurado.
+            </div>
+          </div>
+        </div>
+
+        <!-- Duração da Exclusividade -->
+        <div class="form-group" id="vip-p-duration-group" style="margin-bottom:16px;">
+          <label style="font-size:12px; font-weight:600; color:var(--text-secondary);">Duração do Acesso Antecipado:</label>
+          <select id="vip-p-duration" class="form-control">
+            <option value="24">24 horas de acesso antecipado</option>
+            <option value="48" selected>48 horas de acesso antecipado (Padrão)</option>
+            <option value="72">72 horas de acesso antecipado</option>
+            <option value="forever">Sempre exclusivo VIP (Somente assinantes podem comprar)</option>
+          </select>
+        </div>
+
+        <!-- Desconto VIP -->
+        <div class="form-group" style="margin-bottom:0;">
+          <label style="font-size:12px; font-weight:600; color:var(--text-secondary); display:flex; justify-content:space-between; align-items:center;">
+            <span>Desconto exclusivo para membros VIP (%):</span>
+            <span style="font-size:11px; font-weight:400; color:var(--text-muted);">0 a 90% (opcional)</span>
+          </label>
+          <div style="display:flex; gap:10px; align-items:center; margin-top:4px;">
+            <input type="number" id="vip-p-discount" class="form-control" min="0" max="90" step="1" placeholder="0" style="max-width:110px;" oninput="updateVipProductModalCalc()" />
+            <span style="font-size:13px; font-weight:600; color:var(--text-secondary);">% OFF</span>
+          </div>
+          <div id="vip-p-discount-preview" style="font-size:12px; color:#166534; font-weight:600; margin-top:8px; min-height:16px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" onclick="closeVipProductModal()">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-save-vip-product" onclick="saveVipProductModal()">
+        Salvar Produto no VIP
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261116-vip-settings-fix"></script>
+<script src="../js/admin.js?v=20261116-vip-monthly-and-products"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
