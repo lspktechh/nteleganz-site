@@ -103,6 +103,13 @@ DirectoryIndex index.php index.html index.htm
     RewriteRule ^pedido(?:/([a-zA-Z0-9_.-]+))?/?$ pedido/index.php?code=$1 [L,QSA]
     RewriteRule ^order(?:/([a-zA-Z0-9_.-]+))?/?$ pedido/index.php?code=$1 [L,QSA]
 
+    # Categoria de colecao sem pasta estatica (ex.: acessorios): serve o
+    # template de colecao. js/catalog.js le a categoria do proprio caminho
+    # da URL, entao o filtro funciona sem gerar uma pasta por categoria.
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^collections/([a-zA-Z0-9_-]+)/?$ collections/index.html [L]
+
     # Fallback automático para fotos de produtos: se o arquivo não existir fisicamente na Hostinger,
     # busca na VPS e salva localmente servindo direto com 200 OK (nunca expõe ou redireciona para sslip.io)
     RewriteCond %{REQUEST_FILENAME} !-f
