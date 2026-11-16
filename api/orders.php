@@ -164,7 +164,6 @@ switch ($method) {
             exit;
         }
 
-        callVpsOrders('DELETE', VPS_API_ORDERS . '/' . urlencode($id));
         $local = readLocalOrders();
         $searchCode = strtoupper(ltrim($id, '#'));
         $filtered = array_filter($local, function($item) use ($id, $searchCode) {
@@ -173,7 +172,29 @@ switch ($method) {
             return ($itemId !== $id && $itemCode !== $searchCode);
         });
         saveLocalOrders(array_values($filtered));
-        echo json_encode(['success' => true, 'id' => $id]);
+
+        // Responde ao cliente imediatamente para nao reter a interface do admin
+        $responseBody = json_encode(['success' => true, 'id' => $id]);
+        http_response_code(200);
+        if (function_exists('fastcgi_finish_request')) {
+            echo $responseBody;
+            fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            echo $responseBody;
+            litespeed_finish_request();
+        } else {
+            ignore_user_abort(true);
+            header('Connection: close');
+            header('Content-Length: ' . strlen($responseBody));
+            echo $responseBody;
+            if (ob_get_level() > 0) {
+                @ob_end_flush();
+            }
+            @flush();
+        }
+
+        // Propaga exclusao na VPS em segundo plano (se configurada)
+        callVpsOrders('DELETE', VPS_API_ORDERS . '/' . urlencode($id));
         exit;
 
     default:

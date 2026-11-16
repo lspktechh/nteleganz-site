@@ -322,10 +322,7 @@ if ($method === 'POST') {
             exit;
         }
 
-        // Tenta remover na VPS (PostgreSQL)
-        callVpsFeedbackApi('POST', '/feedbacks', ['action' => 'delete', 'id' => $targetId]);
-
-        // Remove do cache local
+        // Remove do cache local e arquivos de imagem
         $feedbacks = readFeedbacks(true);
         foreach ($feedbacks as $fb) {
             if ($fb['id'] === $targetId && !empty($fb['image'])) {
@@ -339,7 +336,29 @@ if ($method === 'POST') {
 
         $filtered = array_values(array_filter($feedbacks, fn($f) => ($f['id'] ?? '') !== $targetId));
         saveLocalFeedbacksFile($filtered);
-        echo json_encode(['success' => true, 'feedbacks' => readFeedbacks(true)]);
+
+        // Responde ao cliente imediatamente para nao travar a interface
+        $responseBody = json_encode(['success' => true, 'feedbacks' => $filtered]);
+        http_response_code(200);
+        if (function_exists('fastcgi_finish_request')) {
+            echo $responseBody;
+            fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            echo $responseBody;
+            litespeed_finish_request();
+        } else {
+            ignore_user_abort(true);
+            header('Connection: close');
+            header('Content-Length: ' . strlen($responseBody));
+            echo $responseBody;
+            if (ob_get_level() > 0) {
+                @ob_end_flush();
+            }
+            @flush();
+        }
+
+        // Tenta remover na VPS (PostgreSQL) em segundo plano
+        callVpsFeedbackApi('POST', '/feedbacks', ['action' => 'delete', 'id' => $targetId]);
         exit;
     }
 

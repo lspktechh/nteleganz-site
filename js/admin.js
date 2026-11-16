@@ -1920,19 +1920,33 @@
     openProductModal(id);
   };
 
-  window.deleteProduct = async function (id) {
-    const p = allProducts.find(product => product.id === id);
-    if (!p) { alert('Produto não encontrado.'); return; }
-    try {
-      await window.ntDB.products.delete(id);
-      allProducts = allProducts.filter(product => product.id !== id);
+  window.deleteProduct = function (id) {
+    const p = allProducts.find(product => String(product.id) === String(id));
+    if (!p) {
+      showToast('error', 'Produto não encontrado', '');
+      return;
+    }
+    showConfirm(`Excluir o produto "${p.name || ''}" definitivamente?`, async () => {
+      const prevProducts = [...allProducts];
+      // Atualizacao otimista imediata na interface (0ms)
+      allProducts = allProducts.filter(product => String(product.id) !== String(id));
       renderProductsTable();
       setText('kpi-products', allProducts.filter(product => product.active !== false).length);
+      loadOverview().catch(() => {});
       showToast('trash', 'Produto excluído', p.name || '');
-    } catch (e) {
-      console.error('Falha ao excluir produto:', e);
-      alert('Não foi possível excluir: ' + e.message);
-    }
+
+      try {
+        await window.ntDB.products.delete(id);
+      } catch (e) {
+        console.error('Falha ao excluir produto:', e);
+        allProducts = prevProducts;
+        renderProductsTable();
+        setText('kpi-products', allProducts.filter(product => product.active !== false).length);
+        loadOverview().catch(() => {});
+        showToast('error', 'Não foi possível excluir', e.message);
+        alert('Não foi possível excluir: ' + e.message);
+      }
+    });
   };
 
   // ── Tags Input ──
@@ -2901,24 +2915,33 @@
     }
   };
 
-  window.deleteMeioCaminho = async function (id) {
-    if (!confirm('Deseja realmente remover este registro de Meio Caminho?')) return;
-    try {
-      const token = getAnyAdminToken();
-      const url = token ? `/api/abandoned_checkouts.php?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}` : `/api/abandoned_checkouts.php?id=${encodeURIComponent(id)}`;
-      const res = await fetch(url, {
-        method: 'DELETE',
-        headers: await adminApiHeaders()
-      });
-      if (!res.ok) throw new Error('Sessão expirada ou sem permissão. Faça login novamente.');
-      allMeioCaminho = allMeioCaminho.filter(x => x.id !== id);
+  window.deleteMeioCaminho = function (id) {
+    showConfirm('Deseja realmente remover este registro de Meio Caminho?', async () => {
+      const prevMeioCaminho = [...allMeioCaminho];
+      // Atualizacao otimista imediata na interface (0ms)
+      allMeioCaminho = allMeioCaminho.filter(x => String(x.id) !== String(id));
       try { localStorage.setItem('nte_meio_caminho_cache', JSON.stringify(allMeioCaminho)); } catch (_) {}
       updateMeioCaminhoKPIs();
       renderMeioCaminhoTable();
       showToast('check', 'Removido', 'Registro excluído do Meio Caminho.');
-    } catch (e) {
-      showToast('!', 'Erro ao excluir', e.message);
-    }
+
+      try {
+        const token = getAnyAdminToken();
+        const url = token ? `/api/abandoned_checkouts.php?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}` : `/api/abandoned_checkouts.php?id=${encodeURIComponent(id)}`;
+        const res = await fetch(url, {
+          method: 'DELETE',
+          headers: await adminApiHeaders()
+        });
+        if (!res.ok) throw new Error('Sessão expirada ou sem permissão. Faça login novamente.');
+      } catch (e) {
+        console.error('Falha ao excluir Meio Caminho:', e);
+        allMeioCaminho = prevMeioCaminho;
+        try { localStorage.setItem('nte_meio_caminho_cache', JSON.stringify(allMeioCaminho)); } catch (_) {}
+        updateMeioCaminhoKPIs();
+        renderMeioCaminhoTable();
+        showToast('!', 'Erro ao excluir', e.message);
+      }
+    });
   };
 
   window.updateOrderStatus = async function (id, status) {
@@ -3508,13 +3531,20 @@
       return;
     }
     showConfirm(`Excluir pedido de "${o.client || ''}"?`, async () => {
+      const prevOrders = [...allOrders];
+      // Atualizacao otimista imediata na interface (0ms)
+      allOrders = allOrders.filter(item => String(item.id) !== String(id) && String(item.code) !== String(id));
+      renderOrdersTable();
+      loadOverview().catch(() => {});
+      showToast('trash', 'Pedido excluído', o.client || '');
+
       try {
         await window.ntDB.orders.delete(id);
-        allOrders = allOrders.filter(o => String(o.id) !== String(id));
-        renderOrdersTable();
-        showToast('trash', 'Pedido excluído', o.client || '');
       } catch (e) {
         console.error('Falha ao excluir o pedido:', e);
+        allOrders = prevOrders;
+        renderOrdersTable();
+        loadOverview().catch(() => {});
         showToast('error', 'Falha ao excluir', e.message);
         alert('Erro ao excluir: ' + e.message);
       }
@@ -5222,27 +5252,34 @@
     }
   };
 
-  window.deleteCategory = async function (id, name) {
-    if (!confirm(`Deseja realmente excluir a categoria "${name}"? Os produtos vinculados a ela não serão excluídos.`)) {
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/categories.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', id: id })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Erro ao excluir categoria');
-      }
-
+  window.deleteCategory = function (id, name) {
+    showConfirm(`Deseja realmente excluir a categoria "${name}"? Os produtos vinculados a ela não serão excluídos.`, async () => {
+      const prevCategories = [...allCategories];
+      // Atualizacao otimista imediata na interface (0ms)
+      allCategories = allCategories.filter(c => String(c.id) !== String(id));
+      renderCategoriesGrid();
+      syncCategoryDropdowns();
       showToast('trash', 'Categoria Excluída', `A categoria "${name}" foi removida.`);
-      await loadCategories(true);
-    } catch (err) {
-      alert('Erro ao excluir: ' + err.message);
-    }
+
+      try {
+        const res = await fetch('/api/categories.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', id: id })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Erro ao excluir categoria');
+        }
+      } catch (err) {
+        console.error('Falha ao excluir categoria:', err);
+        allCategories = prevCategories;
+        renderCategoriesGrid();
+        syncCategoryDropdowns();
+        showToast('error', 'Erro ao excluir', err.message);
+        alert('Erro ao excluir: ' + err.message);
+      }
+    });
   };
 
   // ══════════════════════════════════════════
@@ -5591,27 +5628,32 @@
     }
   };
 
-  window.deleteFeedback = async function (id, title) {
-    if (!confirm(`Deseja realmente excluir o feedback "${title}"? Ele será removido permanentemente do carrossel.`)) {
-      return;
-    }
-
-    try {
-      const res = await fetch('/api/feedbacks.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'delete', id: id })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Erro ao excluir feedback');
-      }
-
+  window.deleteFeedback = function (id, title) {
+    showConfirm(`Deseja realmente excluir o feedback "${title}"? Ele será removido permanentemente do carrossel.`, async () => {
+      const prevFeedbacks = [...allFeedbacks];
+      // Atualizacao otimista imediata na interface (0ms)
+      allFeedbacks = allFeedbacks.filter(f => String(f.id) !== String(id));
+      renderFeedbacksGrid();
       showToast('trash', 'Feedback Removido', `O feedback foi excluído do carrossel.`);
-      await loadFeedbacks(true);
-    } catch (err) {
-      alert('Erro ao excluir: ' + err.message);
-    }
+
+      try {
+        const res = await fetch('/api/feedbacks.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', id: id })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Erro ao excluir feedback');
+        }
+      } catch (err) {
+        console.error('Falha ao excluir feedback:', err);
+        allFeedbacks = prevFeedbacks;
+        renderFeedbacksGrid();
+        showToast('error', 'Erro ao excluir', err.message);
+        alert('Erro ao excluir: ' + err.message);
+      }
+    });
   };
 
   // ── Export / Import ──
@@ -5944,7 +5986,10 @@ window.showConfirm = function (msg, callback) {
     syncProducts(false, { force: true });
   });
   window.addEventListener('nte:leads-changed', () => { refreshLeads(); });
-  window.addEventListener('nte:orders-changed', () => { refreshOrders(); });
+  window.addEventListener('nte:orders-changed', event => {
+    if (event?.detail?.source === 'current-window') return;
+    refreshOrders();
+  });
   window.addEventListener('storage', event => {
     if (event.key === 'nte_hydrated_products' || event.key === 'nte_products') syncProducts(false, { force: true });
     if (event.key === 'nte_leads') refreshLeads();

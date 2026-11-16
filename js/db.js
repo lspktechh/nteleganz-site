@@ -1478,12 +1478,22 @@
       // remote delete was filtered out (RLS / session) or the row is gone.
       delete: async (id) => {
         const orders = backendFor('orders');
+        if (orders === hostingerDB) {
+          // O endpoint da Hostinger ja confirma a exclusao diretamente com 200/404,
+          // evitando download redundante de todos os pedidos via getById.
+          await orders.delete('orders', id);
+          updateHydrated('orders', list => list.filter(item => String(item.id) !== String(id) && String(item.code) !== String(id)));
+          notifyCollectionChanged('orders');
+          return true;
+        }
         await orders.delete('orders', id);
         const remaining = await orders.getById('orders', id);
         if (remaining) {
           throw new Error('A exclusão não foi confirmada pelo banco de dados (RLS ou sessão expirada).');
         }
+        updateHydrated('orders', list => list.filter(item => String(item.id) !== String(id) && String(item.code) !== String(id)));
         notifyCollectionChanged('orders');
+        return true;
       },
     },
     leads: createCollectionAPI('leads'),
