@@ -2516,7 +2516,12 @@
     const btnWppCard = document.getElementById('chk-wpp-card-btn');
     if (btnWppCard) btnWppCard.addEventListener('click', () => submitCardViaWhatsApp());
     const btnWppToPix = document.getElementById('chk-wpp-to-pix');
-    if (btnWppToPix) btnWppToPix.addEventListener('click', () => selectMethod('pix'));
+    if (btnWppToPix) btnWppToPix.addEventListener('click', () => {
+      // selectMethod não está neste escopo; aciona a aba oficial do Pix (que já troca o método).
+      const pixTab = document.getElementById('tab-method-pix');
+      if (pixTab) pixTab.click();
+      document.getElementById('panel-pix')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
 
     // Inicializa a Busca Nativa de CEP
     setupInlineCepSearch();
