@@ -994,7 +994,14 @@ if ($action === 'generate_renewal_pix' && $method === 'POST') {
             'quantity' => 1,
             'unit_price' => $amount
         ]],
-        'payer' => $payer
+        'payer' => [
+            'first_name' => explode(' ', $custName)[0] ?: 'Cliente',
+            'last_name' => explode(' ', $custName)[1] ?? 'VIP',
+            'phone' => [
+                'area_code' => $areaCode,
+                'number' => $phoneNum
+            ]
+        ]
     ];
 
     $pixPayload = [
