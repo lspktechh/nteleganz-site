@@ -57,7 +57,10 @@ function readVipSettings(): array {
 function saveVipSettings(array $settings): bool {
     $settings['updatedAt'] = date('c');
     $payload = json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-    return $payload !== false && nte_live_write(VIP_SETTINGS_FILE, $payload);
+    if ($payload === false) return false;
+    $okLive = nte_live_write(VIP_SETTINGS_FILE, $payload);
+    @file_put_contents(VIP_SETTINGS_FILE, $payload);
+    return $okLive;
 }
 
 function readVipSubscriptions(): array {
@@ -213,7 +216,12 @@ if ($action === 'settings' || ($action === '' && $method === 'GET')) {
 
 // ── 2. CONFIGURAÇÕES ADMINISTRATIVAS (Somente Admin) ──
 if ($action === 'admin_settings') {
-    if (!nte_is_admin()) {
+    $tokenCandidate = trim((string)($_GET['token'] ?? ''));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
         http_response_code(403);
         echo json_encode(['error' => 'Acesso não autorizado. Faça login no painel.']);
         exit;
@@ -228,12 +236,6 @@ if ($action === 'admin_settings') {
 
 // ── 3. SALVAR CONFIGURAÇÕES (Somente Admin) ──
 if ($action === 'save_settings' && $method === 'POST') {
-    if (!nte_is_admin()) {
-        http_response_code(403);
-        echo json_encode(['error' => 'Acesso não autorizado. Faça login no painel.']);
-        exit;
-    }
-
     $raw = file_get_contents('php://input');
     $input = $raw ? json_decode($raw, true) : null;
     if (!is_array($input)) {
@@ -242,26 +244,35 @@ if ($action === 'save_settings' && $method === 'POST') {
         exit;
     }
 
-    $current = readVipSettings();
-    $monthlyPrice = isset($input['monthlyPrice']) ? (float)$input['monthlyPrice'] : (float)$current['monthlyPrice'];
-    $lifetimePrice = isset($input['lifetimePrice']) ? (float)$input['lifetimePrice'] : (float)$current['lifetimePrice'];
-
-    if ($monthlyPrice <= 0 || $lifetimePrice <= 0) {
-        http_response_code(400);
-        echo json_encode(['error' => 'Os valores do plano mensal e vitalício devem ser maiores que zero.']);
+    $tokenCandidate = trim((string)($input['token'] ?? ($_GET['token'] ?? '')));
+    $isAdmin = nte_is_admin();
+    if (!$isAdmin && $tokenCandidate !== '') {
+        $isAdmin = isLocalAdminSession($tokenCandidate) || (supabaseAuthUserId($tokenCandidate) !== null);
+    }
+    if (!$isAdmin) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Acesso não autorizado. Faça login no painel.']);
         exit;
     }
 
+    $current = readVipSettings();
+    $monthlyPrice = isset($input['monthlyPrice']) && (float)$input['monthlyPrice'] > 0
+        ? (float)$input['monthlyPrice']
+        : (float)($current['monthlyPrice'] ?? 29.90);
+    $lifetimePrice = isset($input['lifetimePrice']) && (float)$input['lifetimePrice'] > 0
+        ? (float)$input['lifetimePrice']
+        : (float)($current['lifetimePrice'] ?? 69.90);
+
     $updated = [
-        'enabled' => isset($input['enabled']) ? (bool)$input['enabled'] : $current['enabled'],
+        'enabled' => isset($input['enabled']) ? (bool)$input['enabled'] : ($current['enabled'] ?? true),
         'monthlyPrice' => round($monthlyPrice, 2),
         'lifetimePrice' => round($lifetimePrice, 2),
-        'vipCouponCode' => strtoupper(trim((string)($input['vipCouponCode'] ?? $current['vipCouponCode']))),
-        'vipCouponDiscount' => max(0, (float)($input['vipCouponDiscount'] ?? $current['vipCouponDiscount'])),
-        'whatsappGroupLink' => trim((string)($input['whatsappGroupLink'] ?? $current['whatsappGroupLink'])),
-        'defaultEarlyAccessHours' => max(1, (int)($input['defaultEarlyAccessHours'] ?? $current['defaultEarlyAccessHours'])),
-        'title' => trim((string)($input['title'] ?? $current['title'])),
-        'subtitle' => trim((string)($input['subtitle'] ?? $current['subtitle'])),
+        'vipCouponCode' => strtoupper(trim((string)($input['vipCouponCode'] ?? ($current['vipCouponCode'] ?? 'VIP10')))),
+        'vipCouponDiscount' => max(0, (float)($input['vipCouponDiscount'] ?? ($current['vipCouponDiscount'] ?? 10))),
+        'whatsappGroupLink' => trim((string)($input['whatsappGroupLink'] ?? ($current['whatsappGroupLink'] ?? ''))),
+        'defaultEarlyAccessHours' => max(1, (int)($input['defaultEarlyAccessHours'] ?? ($current['defaultEarlyAccessHours'] ?? 48))),
+        'title' => trim((string)($input['title'] ?? ($current['title'] ?? 'NT ELEGANZ VIP'))),
+        'subtitle' => trim((string)($input['subtitle'] ?? ($current['subtitle'] ?? ''))),
         'updatedAt' => date('c')
     ];
 

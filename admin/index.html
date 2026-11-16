@@ -1363,17 +1363,17 @@
               <div class="form-grid">
                 <div class="form-group">
                   <label>Preço do Plano Mensal (R$) *</label>
-                  <input type="text" class="form-control" id="vip-monthly-price" placeholder="29,90" />
+                  <input type="text" class="form-control" id="vip-monthly-price" value="29,90" placeholder="29,90" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Cobrança padrão mensal por Pix ou Cartão.</small>
                 </div>
                 <div class="form-group">
                   <label>Preço do Plano Vitalício (R$) *</label>
-                  <input type="text" class="form-control" id="vip-lifetime-price" placeholder="69,90" />
+                  <input type="text" class="form-control" id="vip-lifetime-price" value="69,90" placeholder="69,90" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Pagamento único para acesso para sempre (Selo Melhor Valor).</small>
                 </div>
                 <div class="form-group">
                   <label>Tempo Padrão de Acesso Antecipado (Horas)</label>
-                  <input type="number" class="form-control" id="vip-early-access-hours" placeholder="48" min="1" />
+                  <input type="number" class="form-control" id="vip-early-access-hours" value="48" placeholder="48" min="1" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Horas que um drop exclusivo fica reservado aos VIPs antes de abrir ao público.</small>
                 </div>
                 <div class="form-group">
@@ -1383,6 +1383,11 @@
                     <option value="false">Pausado temporariamente</option>
                   </select>
                 </div>
+              </div>
+              <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary btn-save-vip-action" onclick="saveVipSettingsForm(this)">
+                  Salvar Preços & Regras
+                </button>
               </div>
             </div>
           </div>
@@ -1401,19 +1406,24 @@
               <div class="form-grid">
                 <div class="form-group">
                   <label>Link do Grupo VIP do WhatsApp</label>
-                  <input type="url" class="form-control" id="vip-whatsapp-link" placeholder="https://chat.whatsapp.com/..." />
+                  <input type="url" class="form-control" id="vip-whatsapp-link" placeholder="https://chat.whatsapp.com/..." onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Link exclusivo liberado na tela do membro após confirmação de pagamento.</small>
                 </div>
                 <div class="form-group">
                   <label>Código do Cupom VIP Exclusivo</label>
-                  <input type="text" class="form-control" id="vip-coupon-code" placeholder="VIP10" />
+                  <input type="text" class="form-control" id="vip-coupon-code" value="VIP10" placeholder="VIP10" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Cupom que funciona no checkout apenas para clientes com assinatura ativa.</small>
                 </div>
                 <div class="form-group">
                   <label>Porcentagem de Desconto do Cupom (%)</label>
-                  <input type="number" class="form-control" id="vip-coupon-discount" placeholder="10" min="0" max="100" />
+                  <input type="number" class="form-control" id="vip-coupon-discount" value="10" placeholder="10" min="0" max="100" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                   <small class="form-hint">Porcentagem de desconto aplicada nas compras da loja.</small>
                 </div>
+              </div>
+              <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary btn-save-vip-action" onclick="saveVipSettingsForm(this)">
+                  Salvar Benefícios & Grupo
+                </button>
               </div>
             </div>
           </div>
@@ -1432,12 +1442,17 @@
               <div class="form-grid">
                 <div class="form-group">
                   <label>Título da Comunidade VIP</label>
-                  <input type="text" class="form-control" id="vip-title" placeholder="NT ELEGANZ VIP" />
+                  <input type="text" class="form-control" id="vip-title" value="NT ELEGANZ VIP" placeholder="NT ELEGANZ VIP" onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                 </div>
                 <div class="form-group">
                   <label>Subtítulo / Descrição</label>
-                  <input type="text" class="form-control" id="vip-subtitle" placeholder="A comunidade de quem garimpa antes. Peças novas primeiro pra você, descontos exclusivos e um grupo fechado de achados." />
+                  <input type="text" class="form-control" id="vip-subtitle" placeholder="A comunidade de quem garimpa antes. Peças novas primeiro pra você, descontos exclusivos e um grupo fechado de achados." onkeydown="if(event.key==='Enter'){event.preventDefault();saveVipSettingsForm(this);}" />
                 </div>
+              </div>
+              <div style="margin-top:16px; display:flex; justify-content:flex-end;">
+                <button type="button" class="btn btn-primary btn-save-vip-action" onclick="saveVipSettingsForm(this)">
+                  Salvar Textos VIP
+                </button>
               </div>
             </div>
           </div>
@@ -1954,7 +1969,7 @@
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261116-instant-delete"></script>
+<script src="../js/admin.js?v=20261116-vip-settings-fix"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

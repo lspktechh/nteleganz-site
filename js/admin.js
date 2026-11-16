@@ -6020,9 +6020,11 @@ window.showConfirm = function (msg, callback) {
   async function loadVipPanel() {
     try {
       const authHdrs = await adminApiHeaders();
+      const token = getAnyAdminToken();
+      const tokenParam = token ? ('&token=' + encodeURIComponent(token)) : '';
       const [settingsRes, membersRes] = await Promise.all([
-        fetch('../api/vip.php?action=admin_settings', { headers: authHdrs, cache: 'no-store' }),
-        fetch('../api/vip.php?action=list_members', { headers: authHdrs, cache: 'no-store' })
+        fetch('../api/vip.php?action=admin_settings' + tokenParam, { headers: authHdrs, cache: 'no-store' }),
+        fetch('../api/vip.php?action=list_members' + tokenParam, { headers: authHdrs, cache: 'no-store' })
       ]);
 
       if (settingsRes.ok) {
@@ -6069,30 +6071,43 @@ window.showConfirm = function (msg, callback) {
   }
   window.loadVipPanel = loadVipPanel;
 
-  window.saveVipSettingsForm = async function() {
-    const btn = document.getElementById('btn-save-vip');
+  window.saveVipSettingsForm = async function(triggerBtn) {
+    const allSaveBtns = document.querySelectorAll('.btn-save-vip-action, #btn-save-vip');
     const alertBox = document.getElementById('vip-alert');
-    if (btn) { btn.disabled = true; btn.textContent = 'Salvando…'; }
+
+    allSaveBtns.forEach(b => {
+      b.disabled = true;
+      b.dataset.origText = b.dataset.origText || b.textContent;
+      b.textContent = 'Salvando…';
+    });
 
     try {
-      const getNum = (id) => {
-        const v = (document.getElementById(id)?.value || '').replace(/\./g, '').replace(',', '.');
-        return parseFloat(v) || 0;
+      const getNum = (id, fallback) => {
+        const raw = (document.getElementById(id)?.value || '').replace(/[^\d,\.]/g, '');
+        const v = raw.replace(/\./g, '').replace(',', '.');
+        const n = parseFloat(v);
+        return (!isNaN(n) && n > 0) ? n : fallback;
       };
+
+      const linkInput = document.getElementById('vip-whatsapp-link');
+      const whatsappGroupLink = (linkInput?.value || '').trim();
+      const token = getAnyAdminToken();
 
       const payload = {
-        monthlyPrice: getNum('vip-monthly-price'),
-        lifetimePrice: getNum('vip-lifetime-price'),
-        defaultEarlyAccessHours: parseInt(document.getElementById('vip-early-access-hours')?.value || '48', 10),
-        enabled: document.getElementById('vip-enabled-status')?.value === 'true',
-        whatsappGroupLink: document.getElementById('vip-whatsapp-link')?.value || '',
-        vipCouponCode: document.getElementById('vip-coupon-code')?.value || 'VIP10',
-        vipCouponDiscount: parseFloat(document.getElementById('vip-coupon-discount')?.value || '10'),
-        title: document.getElementById('vip-title')?.value || 'NT ELEGANZ VIP',
-        subtitle: document.getElementById('vip-subtitle')?.value || ''
+        token: token,
+        monthlyPrice: getNum('vip-monthly-price', 29.90),
+        lifetimePrice: getNum('vip-lifetime-price', 69.90),
+        defaultEarlyAccessHours: parseInt(document.getElementById('vip-early-access-hours')?.value || '48', 10) || 48,
+        enabled: document.getElementById('vip-enabled-status')?.value !== 'false',
+        whatsappGroupLink: whatsappGroupLink,
+        vipCouponCode: (document.getElementById('vip-coupon-code')?.value || 'VIP10').trim().toUpperCase(),
+        vipCouponDiscount: parseFloat(document.getElementById('vip-coupon-discount')?.value || '10') || 10,
+        title: (document.getElementById('vip-title')?.value || 'NT ELEGANZ VIP').trim(),
+        subtitle: (document.getElementById('vip-subtitle')?.value || '').trim()
       };
 
-      const res = await fetch('../api/vip.php?action=save_settings', {
+      const tokenParam = token ? ('&token=' + encodeURIComponent(token)) : '';
+      const res = await fetch('../api/vip.php?action=save_settings' + tokenParam, {
         method: 'POST',
         headers: await adminApiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload)
@@ -6104,15 +6119,21 @@ window.showConfirm = function (msg, callback) {
           alertBox.innerHTML = '<div style="background:#f0fdf4; border:1px solid #bbf7d0; color:#166534; padding:12px 16px; border-radius:8px; margin-bottom:16px; font-size:13px; font-weight:600;">Configurações da Área VIP atualizadas com sucesso!</div>';
           setTimeout(() => { if (alertBox) alertBox.innerHTML = ''; }, 4000);
         }
-        openVipBroadcast(buildVipSettingsMessage(data.settings || payload));
+        showToast('check', 'Configurações VIP salvas!', 'O link do grupo e os benefícios foram salvos com sucesso.');
+        allSaveBtns.forEach(b => { b.textContent = 'Salvo com sucesso!'; });
+        setTimeout(() => {
+          allSaveBtns.forEach(b => { b.textContent = b.dataset.origText || 'Salvar Configurações'; });
+        }, 2200);
       } else {
+        showToast('error', 'Erro ao salvar', data.error || 'Erro ao salvar configurações VIP.');
         alert(data.error || 'Erro ao salvar configurações VIP.');
       }
     } catch (e) {
       console.error('Erro ao salvar VIP:', e);
+      showToast('error', 'Falha de conexão', 'Erro de conexão ao salvar configurações VIP.');
       alert('Erro de conexão ao salvar configurações VIP.');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = 'Salvar Configurações VIP'; }
+      allSaveBtns.forEach(b => { b.disabled = false; });
     }
   };
 
