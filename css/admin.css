@@ -1643,10 +1643,9 @@ select.form-control {
      RESPONSIVE MOBILE CARDS FOR TABLES
      (Eliminates horizontal scrolling on mobile)
   ══════════════════════════════════════════ */
-  .table-responsive,
-  div[style*="overflow-x:auto"],
-  div[style*="overflow-x: auto"] {
-    overflow-x: visible !important;
+  .table-responsive {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
     width: 100% !important;
     max-width: 100% !important;
   }
@@ -1658,10 +1657,13 @@ select.form-control {
     display: block !important;
     border: none !important;
   }
-  .data-table thead {
+  .data-table thead,
+  #panel-vip .admin-table thead {
     display: none !important;
   }
-  .data-table tbody {
+  .data-table tbody,
+  #vip-members-tbody,
+  #vip-products-tbody {
     display: flex !important;
     flex-direction: column !important;
     gap: 12px !important;
@@ -1670,7 +1672,9 @@ select.form-control {
   }
 
   /* Base Card per Row */
-  .data-table tbody tr {
+  .data-table tbody tr,
+  #vip-members-tbody tr,
+  #vip-products-tbody tr {
     display: flex !important;
     flex-direction: column !important;
     width: 100% !important;
@@ -1683,10 +1687,14 @@ select.form-control {
     gap: 10px !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05) !important;
   }
-  .data-table tbody tr:hover td {
+  .data-table tbody tr:hover td,
+  #vip-members-tbody tr:hover td,
+  #vip-products-tbody tr:hover td {
     background: transparent !important;
   }
-  .data-table tbody tr td {
+  .data-table tbody tr td,
+  #vip-members-tbody tr td,
+  #vip-products-tbody tr td {
     display: block !important;
     padding: 0 !important;
     border: none !important;
@@ -2028,6 +2036,167 @@ select.form-control {
   }
   #products-tbody tr td:nth-child(7) button:first-child {
     flex: 2 !important;
+  }
+
+  /* ── 5. MEMBROS VIP (#vip-members-tbody) ── */
+  #vip-members-tbody tr td:nth-child(1) {
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
+    padding-bottom: 8px !important;
+  }
+  #vip-members-tbody tr td:nth-child(2) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+  }
+  #vip-members-tbody tr td:nth-child(2)::before {
+    content: "Plano:";
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  #vip-members-tbody tr td:nth-child(3) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    color: var(--gold, #c9a84c) !important;
+  }
+  #vip-members-tbody tr td:nth-child(3)::before {
+    content: "Valor:";
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  #vip-members-tbody tr td:nth-child(4) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    font-size: 12px !important;
+  }
+  #vip-members-tbody tr td:nth-child(4)::before {
+    content: "Pagamento:";
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  #vip-members-tbody tr td:nth-child(5) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+  }
+  #vip-members-tbody tr td:nth-child(5)::before {
+    content: "Status:";
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  #vip-members-tbody tr td:nth-child(6) {
+    background: rgba(0, 0, 0, 0.02) !important;
+    border-radius: 8px !important;
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+  }
+  #vip-members-tbody tr td:nth-child(7) {
+    border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
+    padding-top: 10px !important;
+  }
+  #vip-members-tbody tr td:nth-child(7) > div {
+    display: flex !important;
+    width: 100% !important;
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+  }
+  #vip-members-tbody tr td:nth-child(7) button {
+    flex: 1 1 calc(50% - 4px) !important;
+    justify-content: center !important;
+    min-height: 38px !important;
+    font-size: 11px !important;
+  }
+
+  /* ── 6. PRODUTOS VIP (#vip-products-tbody) ── */
+  #vip-products-tbody tr td:nth-child(1) {
+    float: left;
+    width: 48px !important;
+    height: 48px !important;
+    margin-right: 12px;
+    margin-bottom: 6px;
+  }
+  #vip-products-tbody tr td:nth-child(1) img {
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 8px !important;
+  }
+  #vip-products-tbody tr td:nth-child(2) {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 2px !important;
+    min-height: 48px;
+  }
+  #vip-products-tbody tr td:nth-child(3) {
+    clear: both;
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    font-size: 13px !important;
+    border-top: 1px dashed rgba(0, 0, 0, 0.08) !important;
+    padding-top: 6px !important;
+  }
+  #vip-products-tbody tr td:nth-child(3)::before {
+    content: "Preço Loja:";
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  #vip-products-tbody tr td:nth-child(4) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+  }
+  #vip-products-tbody tr td:nth-child(4)::before {
+    content: "Desconto VIP:";
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  #vip-products-tbody tr td:nth-child(5) {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+  }
+  #vip-products-tbody tr td:nth-child(5)::before {
+    content: "Acesso Exclusivo:";
+    font-size: 11px;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+  #vip-products-tbody tr td:nth-child(6) {
+    border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
+    padding-top: 10px !important;
+  }
+  #vip-products-tbody tr td:nth-child(6) > div {
+    display: flex !important;
+    width: 100% !important;
+    gap: 8px !important;
+  }
+  #vip-products-tbody tr td:nth-child(6) button {
+    flex: 1 !important;
+    justify-content: center !important;
+    min-height: 38px !important;
+    font-size: 12px !important;
+  }
+
+  /* VIP Header Actions Responsive */
+  .vip-header-actions {
+    width: 100% !important;
+    display: flex !important;
+    gap: 8px !important;
+    flex-wrap: wrap !important;
+  }
+  .vip-header-actions .btn {
+    flex: 1 1 calc(50% - 4px) !important;
+    justify-content: center !important;
+    font-size: 11px !important;
+    padding: 8px 10px !important;
+    text-align: center !important;
   }
 
   /* Pagination wrap */
@@ -2379,3 +2548,72 @@ select.form-control {
 .homepage-section-row select { width:100%; padding:7px; border:1px solid var(--border); border-radius:7px; background:var(--bg-card); }
 @media(max-width:900px){.homepage-admin-grid{grid-template-columns:1fr 1fr}.homepage-section-controls{grid-template-columns:1fr}}
 @media(max-width:560px){.homepage-admin-grid{grid-template-columns:1fr}.homepage-admin-card{padding:16px}}
+
+/* ══════════════════════════════════════════
+   VIP PANEL & COMPREHENSIVE MOBILE RESPONSIVENESS
+══════════════════════════════════════════ */
+.vip-cand-item:hover {
+  filter: brightness(0.98);
+}
+.vip-cand-item.selected {
+  background: #f0fdf4 !important;
+  border-color: #16a34a !important;
+}
+
+/* Modals general mobile ergonomics */
+.modal-overlay {
+  padding: 10px !important;
+  box-sizing: border-box !important;
+}
+.modal {
+  display: flex !important;
+  flex-direction: column !important;
+  max-height: calc(100vh - 20px) !important;
+  max-height: calc(100dvh - 20px) !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+.modal-header {
+  flex-shrink: 0 !important;
+}
+.modal-body {
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  min-height: 0 !important;
+}
+.modal-footer {
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 600px) {
+  .modal-overlay {
+    padding: 6px !important;
+  }
+  .modal {
+    max-height: calc(100dvh - 12px) !important;
+    border-radius: 14px !important;
+    width: 100% !important;
+    margin: auto !important;
+  }
+  .modal-header {
+    padding: 12px 16px !important;
+  }
+  .modal-body {
+    padding: 14px 16px !important;
+  }
+  .modal-footer {
+    padding: 12px 16px !important;
+    flex-direction: column-reverse !important;
+    gap: 8px !important;
+  }
+  .modal-footer .btn {
+    width: 100% !important;
+    justify-content: center !important;
+    min-height: 42px !important;
+    font-size: 13px !important;
+  }
+  .vip-header-actions .btn {
+    flex: 1 1 100% !important;
+  }
+}

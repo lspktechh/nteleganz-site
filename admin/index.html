@@ -8,7 +8,7 @@
   <link rel="icon" type="image/webp" href="../assets/images/logonz.webp?v=20260930" />
   <link rel="apple-touch-icon" href="../assets/images/logonz-400.webp" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="../css/admin.css?v=20261109-mobile-fix-v3" />
+  <link rel="stylesheet" href="../css/admin.css?v=20261116-gateway-status-vip-picker-mobile" />
 <script src="/js/image-compat.js" defer></script>
 <style>
 .admin-loader{position:fixed;inset:0;background:var(--bg-primary,#080808);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10000;opacity:1;transition:opacity .3s ease,visibility .3s ease;color:var(--text-primary,#f2efe9)}
@@ -1256,7 +1256,7 @@
               Controle de preços dos planos mensal e vitalício, cupom exclusivo, grupo do WhatsApp e membros assinantes.
             </p>
           </div>
-          <div style="display:flex; gap:10px; align-items:center;">
+          <div class="vip-header-actions" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <button type="button" class="btn btn-secondary" onclick="openVipRenewalManagementModal()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
               Cobrança de Mensalidades
@@ -2048,17 +2048,17 @@
 
       <!-- Gerar Pix -->
       <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px;">
-        <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--text-primary); display:flex; justify-content:space-between; align-items:center;">
+        <div style="font-weight:700; font-size:13px; margin-bottom:8px; color:var(--text-primary); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
           <span>1. Gerar Código Pix de Renovação</span>
           <span style="font-size:11px; font-weight:400; color:var(--text-muted);">Mercado Pago Oficial</span>
         </div>
-        <div style="display:flex; gap:10px; align-items:center; margin-bottom:12px;">
-          <div style="flex:1;">
+        <div style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; margin-bottom:12px;">
+          <div style="flex:1 1 180px; min-width:140px;">
             <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Valor da Renovação (R$)</label>
             <input type="text" class="form-control" id="vip-renewal-amount" value="29,90" placeholder="29,90" />
           </div>
-          <div style="padding-top:18px;">
-            <button type="button" class="btn btn-primary" id="btn-generate-vip-pix" onclick="generateVipRenewalPix()" style="white-space:nowrap;">
+          <div style="flex:1 1 auto;">
+            <button type="button" class="btn btn-primary" id="btn-generate-vip-pix" onclick="generateVipRenewalPix()" style="white-space:nowrap; width:100%; justify-content:center;">
               Gerar Código Pix
             </button>
           </div>
@@ -2067,9 +2067,9 @@
         <!-- Box Pix Gerado -->
         <div id="vip-renewal-pix-box" style="display:none; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; padding:12px; margin-top:10px;">
           <div style="font-size:12px; font-weight:700; color:#166534; margin-bottom:6px;">Pix Copia e Cola Gerado:</div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <input type="text" id="vip-renewal-pix-code" class="form-control" readonly style="font-family:monospace; font-size:11px; background:#fff;" />
-            <button type="button" class="btn btn-secondary btn-sm" onclick="copyVipPixCode()" style="white-space:nowrap; padding:6px 12px; font-size:12px;">
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="vip-renewal-pix-code" class="form-control" readonly style="font-family:monospace; font-size:11px; background:#fff; flex:1 1 180px; min-width:0;" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="copyVipPixCode()" style="white-space:nowrap; padding:8px 12px; font-size:12px; flex:0 0 auto;">
               Copiar Pix
             </button>
           </div>
@@ -2113,20 +2113,50 @@
     <div class="modal-body" style="padding:20px 24px;">
       <input type="hidden" id="vip-p-id" />
 
-      <!-- Seleção do Produto (quando adicionando novo) -->
-      <div class="form-group" id="vip-p-select-group" style="margin-bottom:16px;">
-        <label style="font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted);">Escolher Produto do Catálogo *</label>
-        <select id="vip-p-select" class="form-control" onchange="onVipProductSelected()"></select>
+      <!-- 1. SELEÇÃO VISUAL DE PRODUTO COM FILTRO DE CATEGORIA E BUSCA -->
+      <div id="vip-p-picker-section" style="margin-bottom:16px;">
+        <label style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); display:block; margin-bottom:8px;">
+          1. Selecionar Produto do Catálogo *
+        </label>
+
+        <!-- Filtros: Categoria e Busca -->
+        <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+          <div style="flex:1 1 180px; min-width:140px;">
+            <select id="vip-p-cat-filter" class="form-control" onchange="filterVipCandidates()" style="font-size:12px; padding:8px 10px;">
+              <option value="">Todas as Categorias</option>
+            </select>
+          </div>
+          <div style="flex:1 1 180px; min-width:140px;">
+            <input type="search" id="vip-p-search-filter" class="form-control" placeholder="Buscar por nome ou marca..." oninput="filterVipCandidates()" style="font-size:12px; padding:8px 10px;" />
+          </div>
+        </div>
+
+        <!-- Lista Visual Rolável de Produtos Candidatos -->
+        <div id="vip-p-candidates-container" style="max-height:210px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; background:#fafafa; padding:6px; display:flex; flex-direction:column; gap:6px;">
+          <!-- Injetado dinamicamente via filterVipCandidates() -->
+        </div>
+        <div id="vip-p-candidates-count" style="font-size:11px; color:var(--text-muted); margin-top:4px; text-align:right;"></div>
       </div>
 
-      <!-- Preview do Produto Selecionado -->
-      <div id="vip-p-preview-card" style="display:flex; gap:12px; align-items:center; background:#f9fafb; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:18px;">
-        <img id="vip-p-preview-img" src="" alt="Produto" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid var(--border);" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'48\' height=\'48\' fill=\'%23ccc\'><rect width=\'48\' height=\'48\'/></svg>';" />
+      <!-- Preview da Peça Selecionada -->
+      <div id="vip-p-selected-card" style="display:flex; gap:12px; align-items:center; background:#f9fafb; border:1.5px solid #d1d5db; border-radius:8px; padding:10px 12px; margin-bottom:16px; transition:all 0.2s ease;">
+        <img id="vip-p-preview-img" src="" alt="Produto Selecionado" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid var(--border); background:#eee; flex-shrink:0;" onerror="window.handleAdminThumbError(this);" />
         <div style="flex:1; min-width:0;">
-          <div id="vip-p-preview-brand" style="font-size:11px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">—</div>
-          <div id="vip-p-preview-name" style="font-size:13px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Selecione um produto</div>
-          <div id="vip-p-preview-price" style="font-size:12px; color:var(--text-secondary); margin-top:2px;">Preço: —</div>
+          <div style="display:flex; align-items:center; gap:6px; justify-content:space-between; flex-wrap:wrap;">
+            <span id="vip-p-preview-brand" style="font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">—</span>
+            <span id="vip-p-preview-cat" class="badge" style="font-size:10px; padding:1px 6px; background:#f3f4f6; color:#4b5563;">Geral</span>
+          </div>
+          <div id="vip-p-preview-name" style="font-size:13px; font-weight:700; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px;">
+            Nenhum produto selecionado
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; margin-top:2px; flex-wrap:wrap;">
+            <span id="vip-p-preview-price" style="font-size:12px; font-weight:600; color:var(--text-secondary);">Preço: —</span>
+            <span id="vip-p-preview-vip-badge" style="display:none; font-size:10px; font-weight:700; background:#fef3c7; color:#b45309; padding:1px 5px; border-radius:4px; border:1px solid #fde68a;">Já no VIP</span>
+          </div>
         </div>
+        <button type="button" id="vip-p-change-btn" class="btn btn-secondary btn-sm" onclick="toggleVipPickerSection(true)" style="display:none; font-size:11px; padding:4px 8px; flex-shrink:0;">
+          Trocar
+        </button>
       </div>
 
       <!-- Opções VIP -->
@@ -2181,7 +2211,7 @@
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261116-vip-monthly-and-products"></script>
+<script src="../js/admin.js?v=20261116-gateway-status-vip-picker-mobile"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

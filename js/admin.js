@@ -19,6 +19,19 @@
   let productCurrentPage = 1;
   let productPageSize = 500;
 
+  try {
+    Object.defineProperty(window, 'allProducts', {
+      get() { return allProducts; },
+      set(v) { allProducts = v; },
+      configurable: true
+    });
+    Object.defineProperty(window, 'allOrders', {
+      get() { return allOrders; },
+      set(v) { allOrders = v; },
+      configurable: true
+    });
+  } catch (_) {}
+
   // ── Loader ──
   let loaderTimer = null;
   const LOADER_DELAY_MS = 300;
@@ -905,27 +918,7 @@
         }
       }
 
-      const stRecent = String(o.status || '').toLowerCase().trim();
-      const pstRecent = String(o.paymentStatus || (o.raw_data && o.raw_data.paymentStatus) || '').toLowerCase().trim();
-      const isPaidRecent = (
-        stRecent === 'pago' || 
-        stRecent === 'confirmado' || 
-        stRecent === 'enviado' || 
-        stRecent === 'entregue' || 
-        stRecent === 'concluido' || 
-        stRecent === 'em_separacao' || 
-        pstRecent === 'approved' || 
-        pstRecent === 'paid'
-      );
-      const isCancelledRecent = (stRecent === 'cancelado' || pstRecent === 'cancelled' || pstRecent === 'rejected');
-      let payStatusBadgeRecent = '';
-      if (isCancelledRecent) {
-        payStatusBadgeRecent = `<span class="badge" style="background:rgba(239,68,68,0.12); color:#dc2626; border:1px solid rgba(239,68,68,0.3); font-weight:700; font-size:10px; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px; white-space:nowrap;">Cancelado</span>`;
-      } else if (isPaidRecent) {
-        payStatusBadgeRecent = `<span class="badge" style="background:rgba(34,197,94,0.12); color:#16a34a; border:1px solid rgba(34,197,94,0.3); font-weight:700; font-size:10px; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px; white-space:nowrap;"><svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Pago</span>`;
-      } else {
-        payStatusBadgeRecent = `<span class="badge" style="background:rgba(245,158,11,0.14); color:#b45309; border:1px solid rgba(245,158,11,0.35); font-weight:700; font-size:10px; padding:1px 6px; border-radius:4px; display:inline-flex; align-items:center; gap:3px; white-space:nowrap;"><span style="width:5px; height:5px; border-radius:50%; background:#d97706; display:inline-block;"></span> Pendente</span>`;
-      }
+      const payStatusBadgeRecent = formatPaymentStatusBadge(o, true);
 
       return `
         <tr onclick="openOrderModal('${escHtml(o.id)}')" style="cursor:pointer;" title="Clique para ver os detalhes do pedido">
@@ -2318,6 +2311,169 @@
     return isPaid || isWpp;
   }
 
+  window.getGatewayStatusInfo = getGatewayStatusInfo;
+  function getGatewayStatusInfo(order) {
+    if (!order) {
+      return {
+        label: 'Aguardando Pagamento',
+        shortLabel: 'Pendente',
+        badgeClass: 'badge-warning',
+        color: '#d97706',
+        meaning: 'Aguardando a conclusão do pagamento pelo cliente.'
+      };
+    }
+
+    const s = String(order.status || '').toLowerCase().trim();
+    const ps = String(order.paymentStatus || (order.raw_data && order.raw_data.paymentStatus) || '').toLowerCase().trim();
+    const sd = String(order.statusDetail || order.paymentStatusDetail || (order.raw_data && (order.raw_data.statusDetail || order.raw_data.status_detail)) || '').toLowerCase().trim();
+    const isPaid = (
+      s === 'pago' || 
+      s === 'confirmado' || 
+      s === 'enviado' || 
+      s === 'entregue' || 
+      s === 'concluido' || 
+      s === 'em_separacao' || 
+      ps === 'approved' || 
+      ps === 'paid'
+    );
+
+    // Motivos amigáveis de recusa no cartão de crédito do Mercado Pago
+    const detailReasons = {
+      'cc_rejected_bad_filled_card_number': 'Número do cartão digitado incorretamente',
+      'cc_rejected_bad_filled_date': 'Data de validade do cartão incorreta ou vencida',
+      'cc_rejected_bad_filled_other': 'Dados do cartão informados incorretamente',
+      'cc_rejected_bad_filled_security_code': 'Código de segurança (CVV) inválido',
+      'cc_rejected_blacklist': 'Cartão bloqueado pelo banco emissor',
+      'cc_rejected_call_for_authorize': 'Não autorizado pelo banco emissor (o cliente precisa autorizar com o banco)',
+      'cc_rejected_card_disabled': 'Cartão desabilitado ou bloqueado no banco',
+      'cc_rejected_duplicated_payment': 'Pagamento duplicado recente detectado',
+      'cc_rejected_high_risk': 'Recusado pela análise de risco e antifraude',
+      'cc_rejected_insufficient_amount': 'Saldo ou limite insuficiente no cartão',
+      'cc_rejected_invalid_installments': 'Número de parcelas não suportado para este cartão',
+      'cc_rejected_max_attempts': 'Limite de tentativas no cartão excedido',
+      'pending_contingency': 'Em análise de contingência pelo Mercado Pago',
+      'pending_review_manual': 'Em análise manual de segurança pelo Mercado Pago',
+      'pending_challenge': 'Aguardando autenticação bancária 3DS do cliente'
+    };
+
+    const friendlyReason = detailReasons[sd] || (sd && !sd.startsWith('cc_rejected') ? sd.replace(/_/g, ' ') : '');
+
+    // 1. Reembolsado / Estorno total devolvido
+    if (ps === 'refunded' || s === 'refunded' || s === 'reembolsado' || ps === 'reembolsado') {
+      return {
+        label: 'Reembolsado (Devolvido)',
+        shortLabel: 'Reembolsado',
+        badgeClass: 'badge-warning',
+        color: '#ea580c',
+        meaning: 'O valor deste pedido foi totalmente devolvido / reembolsado ao cliente.'
+      };
+    }
+
+    // 2. Chargeback / Contestação bancária
+    if (ps === 'charged_back' || s === 'charged_back' || s === 'estornado') {
+      return {
+        label: 'Estornado (Chargeback / Contestação)',
+        shortLabel: 'Estornado',
+        badgeClass: 'badge-danger',
+        color: '#b91c1c',
+        meaning: 'O titular do cartão contestou a compra junto ao banco emissor e o valor foi estornado.'
+      };
+    }
+
+    // 3. Em Mediação / Disputa aberta
+    if (ps === 'in_mediation' || s === 'in_mediation' || s === 'mediacao') {
+      return {
+        label: 'Em Mediação (Disputa Aberta)',
+        shortLabel: 'Em Mediação',
+        badgeClass: 'badge-warning',
+        color: '#b45309',
+        meaning: 'Existe uma disputa ou reclamação aberta no Mercado Pago aguardando resolução.'
+      };
+    }
+
+    // 4. Recusado / Rejeitado pela operadora
+    if (ps === 'rejected' || s === 'rejected' || s === 'recusado' || ps === 'recusado') {
+      return {
+        label: 'Recusado / Rejeitado',
+        shortLabel: 'Recusado',
+        badgeClass: 'badge-danger',
+        color: '#dc2626',
+        meaning: friendlyReason
+          ? `Motivo do banco: ${friendlyReason}. O valor não foi debitado.`
+          : 'O cartão ou pagamento não foi autorizado pelo banco emissor ou antifraude.'
+      };
+    }
+
+    // 5. Cancelado / Expirado
+    if (ps === 'cancelled' || s === 'cancelled' || s === 'cancelado') {
+      return {
+        label: 'Cancelado (Expirado)',
+        shortLabel: 'Cancelado',
+        badgeClass: 'badge-danger',
+        color: '#6b7280',
+        meaning: 'O pedido ou o código Pix expirou sem que o pagamento fosse concluído.'
+      };
+    }
+
+    // 6. Em Análise de Segurança
+    if (ps === 'in_process' || s === 'in_process' || s === 'analise' || s === 'em_analise') {
+      return {
+        label: 'Em Análise de Segurança',
+        shortLabel: 'Em Análise',
+        badgeClass: 'badge-info',
+        color: '#2563eb',
+        meaning: friendlyReason || 'O pagamento está em análise preventiva pela operadora ou antifraude do Mercado Pago.'
+      };
+    }
+
+    // 7. Autorizado (aguardando captura)
+    if (ps === 'authorized' || s === 'authorized') {
+      return {
+        label: 'Autorizado (Aguardando Captura)',
+        shortLabel: 'Autorizado',
+        badgeClass: 'badge-info',
+        color: '#2563eb',
+        meaning: 'O valor foi pré-autorizado no cartão do cliente e aguarda captura da transação.'
+      };
+    }
+
+    // 8. Aprovado / Pago
+    if (isPaid) {
+      return {
+        label: 'Aprovado (Confirmado)',
+        shortLabel: 'Pago',
+        badgeClass: 'badge-success',
+        color: '#16a34a',
+        meaning: 'Pagamento confirmado e creditado com sucesso na conta do Mercado Pago.'
+      };
+    }
+
+    // 9. Pendente padrão
+    return {
+      label: 'Pendente (Aguardando Pagamento)',
+      shortLabel: 'Pendente',
+      badgeClass: 'badge-warning',
+      color: '#d97706',
+      meaning: 'Aguardando o cliente efetuar o pagamento via Pix ou Cartão.'
+    };
+  }
+
+  window.formatPaymentStatusBadge = formatPaymentStatusBadge;
+  function formatPaymentStatusBadge(order, isCompact) {
+    const gw = getGatewayStatusInfo(order);
+    const text = gw.shortLabel;
+    const pad = isCompact ? '1px 6px' : '2px 7px';
+    const fsize = '10px';
+    let icon = '';
+    if (gw.shortLabel === 'Pago') {
+      icon = '<svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
+    } else if (gw.shortLabel === 'Pendente') {
+      icon = '<span style="width:5px; height:5px; border-radius:50%; background:' + gw.color + '; display:inline-block;"></span>';
+    }
+
+    return `<span class="badge" style="background:${gw.color}15; color:${gw.color}; border:1px solid ${gw.color}35; font-weight:700; font-size:${fsize}; padding:${pad}; border-radius:5px; display:inline-flex; align-items:center; gap:3px; vertical-align:middle; white-space:nowrap;" title="${escHtml(gw.meaning)}">${icon} ${escHtml(text)}</span>`;
+  }
+
   // ══════════════════════════════════════════
   //  ORDERS TABLE
   // ══════════════════════════════════════════
@@ -2434,29 +2590,8 @@
         ? (isWpp ? 'Cliente via WhatsApp' : 'Cliente do Checkout')
         : rawClient;
 
-      // Badge de Status de Pagamento ao lado do nome do cliente (solicitado: Verde se pago, Amarelo se pendente)
-      const st = String(o.status || '').toLowerCase().trim();
-      const pst = String(o.paymentStatus || (o.raw_data && o.raw_data.paymentStatus) || '').toLowerCase().trim();
-      const isPaid = (
-        st === 'pago' || 
-        st === 'confirmado' || 
-        st === 'enviado' || 
-        st === 'entregue' || 
-        st === 'concluido' || 
-        st === 'em_separacao' || 
-        pst === 'approved' || 
-        pst === 'paid'
-      );
-      const isCancelled = (st === 'cancelado' || pst === 'cancelled' || pst === 'rejected');
-
-      let payStatusBadge = '';
-      if (isCancelled) {
-        payStatusBadge = `<span class="badge" style="background:rgba(239,68,68,0.12); color:#dc2626; border:1px solid rgba(239,68,68,0.3); font-weight:700; font-size:10px; padding:2px 7px; border-radius:5px; display:inline-flex; align-items:center; gap:4px; vertical-align:middle; white-space:nowrap;">Cancelado</span>`;
-      } else if (isPaid) {
-        payStatusBadge = `<span class="badge" style="background:rgba(34,197,94,0.12); color:#16a34a; border:1px solid rgba(34,197,94,0.3); font-weight:700; font-size:10px; padding:2px 7px; border-radius:5px; display:inline-flex; align-items:center; gap:4px; vertical-align:middle; white-space:nowrap;"><svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Pago</span>`;
-      } else {
-        payStatusBadge = `<span class="badge" style="background:rgba(245,158,11,0.14); color:#b45309; border:1px solid rgba(245,158,11,0.35); font-weight:700; font-size:10px; padding:2px 7px; border-radius:5px; display:inline-flex; align-items:center; gap:4px; vertical-align:middle; white-space:nowrap;"><span style="width:6px; height:6px; border-radius:50%; background:#d97706; display:inline-block;"></span> Pendente</span>`;
-      }
+      // Badge de Status de Pagamento ao lado do nome do cliente
+      const payStatusBadge = formatPaymentStatusBadge(o, false);
 
       // Extrai origem de tráfego de forma unificada (UTMs do tracking ou texto das anotações)
       let originSrc = '';
@@ -3147,8 +3282,8 @@
     else if (payMethodRaw.includes('apple')) payMethodName = 'Apple Pay';
     else if (isWpp || payMethodRaw.includes('whatsapp')) payMethodName = 'WhatsApp Comercial';
 
-    const payStatusRaw = String(orderData.paymentStatus || orderData.status || '').toLowerCase();
     const isPaid = isOrderPaidOrConfirmed(orderData);
+    const gwInfo = getGatewayStatusInfo(orderData);
     const mpPaymentId = orderData.mercadoPagoPaymentId || orderData.paymentId || (orderData.raw_data && orderData.raw_data.mercadoPagoPaymentId) || '';
 
     // Origem & UTMs
@@ -3176,9 +3311,9 @@
             : '<span class="badge" style="background:rgba(59,130,246,0.12); color:#60a5fa; border:1px solid rgba(59,130,246,0.3); font-weight:700; font-size:11px; padding:3px 8px; border-radius:6px;">Canal: Checkout (Site)</span>'}
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
-          ${isPaid
-            ? '<span class="badge badge-success" style="font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; display:inline-flex; align-items:center; gap:5px;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg> Pagamento Aprovado</span>'
-            : '<span class="badge" style="background:rgba(245,158,11,0.12); color:#d97706; border:1px solid rgba(245,158,11,0.3); font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; display:inline-flex; align-items:center; gap:5px;"><span style="width:6px; height:6px; border-radius:50%; background:#d97706; display:inline-block;"></span> Pagamento Pendente</span>'}
+          <span class="badge" style="font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; display:inline-flex; align-items:center; gap:5px; color:${gwInfo.color}; background:${gwInfo.color}15; border:1px solid ${gwInfo.color}35;">
+            ${escHtml(gwInfo.label)}
+          </span>
           <a href="/order/${encodeURIComponent(code.replace('#',''))}" target="_blank" class="btn btn-secondary btn-sm" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px; text-decoration:none;">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             Ver no Site
@@ -3187,7 +3322,7 @@
       </div>
 
       <!-- Grid com 2 Colunas: Coluna 1 (Cliente & Endereço) e Coluna 2 (Pagamento & UTMs) -->
-      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; margin-bottom:18px;">
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; margin-bottom:18px;">
         
         <!-- CARD 1: Dados do Cliente -->
         <div style="background:var(--bg-card, #fff); border:1px solid var(--border); border-radius:12px; padding:18px;">
@@ -3328,7 +3463,8 @@
           </div>
           <div>
             <span style="color:var(--text-muted); font-size:11px; text-transform:uppercase; display:block;">Status no Gateway:</span>
-            <span style="color:${isPaid ? '#16a34a' : '#d97706'}; font-weight:700; text-transform:capitalize;">${escHtml(payStatusRaw || (isPaid ? 'Aprovado' : 'Aguardando Pagamento'))}</span>
+            <span style="color:${gwInfo.color}; font-weight:700; font-size:13px; display:inline-block;">${escHtml(gwInfo.label)}</span>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px; line-height:1.35;">${escHtml(gwInfo.meaning)}</div>
           </div>
           ${mpPaymentId ? `
             <div>
@@ -6744,45 +6880,64 @@ NT Eleganz`;
     const modal = document.getElementById('vip-product-modal');
     if (!modal) return;
 
-    document.getElementById('vip-product-modal-title').textContent = 'Adicionar Produto ao VIP';
-    document.getElementById('vip-p-id').value = '';
-    const selectGroup = document.getElementById('vip-p-select-group');
-    if (selectGroup) selectGroup.style.display = 'block';
-
-    const select = document.getElementById('vip-p-select');
-    if (select) {
-      const sorted = [...(allProducts || [])].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-      select.innerHTML = '<option value="">-- Selecione uma peça da loja --</option>' + sorted.map(p => {
-        const isAlreadyVip = productIsVipExclusive(p) || productVipDiscount(p) > 0;
-        const tag = isAlreadyVip ? ' (Já no VIP)' : '';
-        return `<option value="${escHtml(p.id)}">${escHtml(p.brand || '')} - ${escHtml(p.name || '')} (${escHtml(p.price || '')})${tag}</option>`;
-      }).join('');
+    const titleEl = document.getElementById('vip-product-modal-title');
+    if (titleEl) {
+      titleEl.innerHTML = `
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        Adicionar Produto ao VIP
+      `;
     }
+    document.getElementById('vip-p-id').value = '';
+
+    const pickerSec = document.getElementById('vip-p-picker-section');
+    if (pickerSec) pickerSec.style.display = 'block';
+
+    const changeBtn = document.getElementById('vip-p-change-btn');
+    if (changeBtn) changeBtn.style.display = 'none';
+
+    populateVipCategoryFilter();
+    if (document.getElementById('vip-p-cat-filter')) document.getElementById('vip-p-cat-filter').value = '';
+    if (document.getElementById('vip-p-search-filter')) document.getElementById('vip-p-search-filter').value = '';
+
+    filterVipCandidates();
+    renderVipProductPreview(null);
 
     document.getElementById('vip-p-exclusive').checked = true;
     document.getElementById('vip-p-duration').value = '48';
     document.getElementById('vip-p-discount').value = '';
     toggleVipProductModalDuration(true);
+    updateVipProductModalCalc();
 
     modal.classList.add('open');
-    onVipProductSelected();
   };
 
   window.openEditVipProductModal = function(productId) {
     const modal = document.getElementById('vip-product-modal');
     if (!modal) return;
 
-    const p = (allProducts || []).find(item => item.id === productId);
+    const p = (allProducts || []).find(item => String(item.id) === String(productId));
     if (!p) {
       alert('Produto não encontrado.');
       return;
     }
 
-    document.getElementById('vip-product-modal-title').textContent = 'Editar Produto no VIP';
+    const titleEl = document.getElementById('vip-product-modal-title');
+    if (titleEl) {
+      titleEl.innerHTML = `
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        Editar Produto no VIP
+      `;
+    }
     document.getElementById('vip-p-id').value = p.id;
 
-    const selectGroup = document.getElementById('vip-p-select-group');
-    if (selectGroup) selectGroup.style.display = 'none';
+    const pickerSec = document.getElementById('vip-p-picker-section');
+    if (pickerSec) pickerSec.style.display = 'none';
+
+    const changeBtn = document.getElementById('vip-p-change-btn');
+    if (changeBtn) changeBtn.style.display = 'inline-flex';
+
+    populateVipCategoryFilter();
+    filterVipCandidates();
 
     const isExcl = productIsVipExclusive(p);
     document.getElementById('vip-p-exclusive').checked = isExcl;
@@ -6802,33 +6957,193 @@ NT Eleganz`;
     if (modal) modal.classList.remove('open');
   };
 
-  window.onVipProductSelected = function() {
-    const editId = document.getElementById('vip-p-id')?.value;
-    const select = document.getElementById('vip-p-select');
-    const pId = editId || select?.value;
-    const p = (allProducts || []).find(item => item.id === pId);
+  window.toggleVipPickerSection = function(show) {
+    const pickerSec = document.getElementById('vip-p-picker-section');
+    if (pickerSec) {
+      pickerSec.style.display = show ? 'block' : 'none';
+      if (show) {
+        filterVipCandidates();
+      }
+    }
+  };
+
+  window.populateVipCategoryFilter = function() {
+    const select = document.getElementById('vip-p-cat-filter');
+    if (!select) return;
+
+    const catsMap = new Map();
+    if (Array.isArray(allCategories)) {
+      allCategories.forEach(c => {
+        if (c && c.id) catsMap.set(String(c.id).toLowerCase(), c.name || c.id);
+      });
+    }
+    if (Array.isArray(allProducts)) {
+      allProducts.forEach(p => {
+        if (p && p.category) {
+          const k = String(p.category).toLowerCase();
+          if (!catsMap.has(k)) {
+            catsMap.set(k, categoryLabel(p.category) || p.category);
+          }
+        }
+      });
+    }
+
+    const cats = Array.from(catsMap.entries()).map(([id, name]) => ({ id, name }));
+    cats.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+
+    select.innerHTML = '<option value="">Todas as Categorias (' + (allProducts || []).length + ' peças)</option>' +
+      cats.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.name)}</option>`).join('');
+  };
+
+  window.filterVipCandidates = function() {
+    const catVal = (document.getElementById('vip-p-cat-filter')?.value || '').toLowerCase().trim();
+    const searchVal = (document.getElementById('vip-p-search-filter')?.value || '').toLowerCase().trim();
+    const selectedId = document.getElementById('vip-p-id')?.value || '';
+    const container = document.getElementById('vip-p-candidates-container');
+    const countEl = document.getElementById('vip-p-candidates-count');
+    if (!container) return;
+
+    let list = (allProducts || []).filter(p => {
+      if (!p) return false;
+      if (catVal) {
+        const pCat = String(p.category || '').toLowerCase().trim();
+        if (pCat !== catVal) return false;
+      }
+      if (searchVal) {
+        const pName = String(p.name || '').toLowerCase();
+        const pBrand = String(p.brand || '').toLowerCase();
+        const pCode = String(p.code || p.id || '').toLowerCase();
+        if (!pName.includes(searchVal) && !pBrand.includes(searchVal) && !pCode.includes(searchVal)) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+
+    if (countEl) {
+      countEl.textContent = `${list.length} ${list.length === 1 ? 'peça encontrada' : 'peças encontradas'}`;
+    }
+
+    if (!list.length) {
+      container.innerHTML = `
+        <div style="text-align:center; padding:18px; color:var(--text-muted); font-size:12px;">
+          Nenhum produto encontrado com os filtros aplicados.
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = list.map(p => {
+      const isSelected = String(p.id) === String(selectedId);
+      const isVip = productIsVipExclusive(p) || productVipDiscount(p) > 0;
+      const catName = categoryLabel(p.category);
+      const imgSrc = resolveAdminProductImg(p.image);
+      const priceText = p.price || fmt.currency(Number(p.priceNum) || 0);
+      const safeId = escHtml(String(p.id));
+
+      return `
+        <div class="vip-cand-item" 
+             data-id="${safeId}"
+             onclick="selectVipProductCandidate('${safeId}')"
+             style="display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:8px; cursor:pointer; background:${isSelected ? '#f0fdf4' : '#fff'}; border:${isSelected ? '2px solid #16a34a' : '1px solid var(--border)'}; transition:all 0.15s ease;">
+          <img src="${escHtml(imgSrc)}" alt="${escHtml(p.name || '')}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; flex-shrink:0; border:1px solid var(--border); background:#f3f4f6;" onerror="window.handleAdminThumbError(this);" />
+          <div style="flex:1; min-width:0;">
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+              <span style="font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); font-weight:700;">${escHtml(p.brand || '—')}</span>
+              <span style="font-size:10px; padding:1px 5px; border-radius:4px; background:#f3f4f6; color:#4b5563;">${escHtml(catName)}</span>
+              ${isVip ? '<span style="font-size:10px; padding:1px 5px; border-radius:4px; background:#fef3c7; color:#b45309; font-weight:700; border:1px solid #fde68a;">No VIP</span>' : ''}
+            </div>
+            <div style="font-size:12.5px; font-weight:600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">
+              ${escHtml(p.name || 'Sem nome')}
+            </div>
+            <div style="font-size:12px; font-weight:700; color:#166534; margin-top:2px;">
+              ${escHtml(priceText)}
+            </div>
+          </div>
+          <div style="flex-shrink:0; margin-left:4px;">
+            <div style="width:20px; height:20px; border-radius:50%; border:2px solid ${isSelected ? '#16a34a' : '#d1d5db'}; background:${isSelected ? '#16a34a' : '#fff'}; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:bold;">
+              ${isSelected ? '✓' : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  window.selectVipProductCandidate = function(productId) {
+    document.getElementById('vip-p-id').value = productId;
+    const p = (allProducts || []).find(item => String(item.id) === String(productId));
+
     renderVipProductPreview(p);
     updateVipProductModalCalc();
+
+    if (p) {
+      const isExcl = productIsVipExclusive(p);
+      document.getElementById('vip-p-exclusive').checked = isExcl || true;
+      document.getElementById('vip-p-duration').value = p.vipReleaseDuration || '48';
+      toggleVipProductModalDuration(document.getElementById('vip-p-exclusive').checked);
+      const disc = productVipDiscount(p);
+      if (disc > 0) {
+        document.getElementById('vip-p-discount').value = String(disc);
+      }
+      updateVipProductModalCalc();
+    }
+
+    document.querySelectorAll('.vip-cand-item').forEach(el => {
+      const isThis = el.getAttribute('data-id') === String(productId);
+      el.style.background = isThis ? '#f0fdf4' : '#fff';
+      el.style.border = isThis ? '2px solid #16a34a' : '1px solid var(--border)';
+      const circle = el.querySelector('div:last-child > div');
+      if (circle) {
+        circle.style.borderColor = isThis ? '#16a34a' : '#d1d5db';
+        circle.style.background = isThis ? '#16a34a' : '#fff';
+        circle.textContent = isThis ? '✓' : '';
+      }
+    });
+
+    const prevCard = document.getElementById('vip-p-selected-card');
+    if (prevCard) {
+      prevCard.style.borderColor = '#16a34a';
+      prevCard.style.background = '#f0fdf4';
+    }
   };
 
   function renderVipProductPreview(p) {
     const imgEl = document.getElementById('vip-p-preview-img');
     const brandEl = document.getElementById('vip-p-preview-brand');
+    const catEl = document.getElementById('vip-p-preview-cat');
     const nameEl = document.getElementById('vip-p-preview-name');
     const priceEl = document.getElementById('vip-p-preview-price');
+    const badgeEl = document.getElementById('vip-p-preview-vip-badge');
+    const cardEl = document.getElementById('vip-p-selected-card');
 
     if (!p) {
       if (imgEl) imgEl.src = '';
       if (brandEl) brandEl.textContent = '—';
-      if (nameEl) nameEl.textContent = 'Selecione um produto do catálogo';
+      if (catEl) catEl.textContent = 'Geral';
+      if (nameEl) nameEl.textContent = 'Nenhum produto selecionado';
       if (priceEl) priceEl.textContent = 'Preço: —';
+      if (badgeEl) badgeEl.style.display = 'none';
+      if (cardEl) {
+        cardEl.style.borderColor = '#d1d5db';
+        cardEl.style.background = '#f9fafb';
+      }
       return;
     }
 
+    const isVip = productIsVipExclusive(p) || productVipDiscount(p) > 0;
     if (imgEl) imgEl.src = resolveAdminProductImg(p.image);
     if (brandEl) brandEl.textContent = p.brand || '—';
-    if (nameEl) nameEl.textContent = p.name || '—';
-    if (priceEl) priceEl.textContent = 'Preço na Loja: ' + (p.price || '—');
+    if (catEl) catEl.textContent = categoryLabel(p.category);
+    if (nameEl) nameEl.textContent = p.name || 'Sem nome';
+    if (priceEl) priceEl.textContent = 'Preço na Loja: ' + (p.price || fmt.currency(Number(p.priceNum) || 0));
+    if (badgeEl) badgeEl.style.display = isVip ? 'inline-block' : 'none';
+    if (cardEl) {
+      cardEl.style.borderColor = '#16a34a';
+      cardEl.style.background = '#f0fdf4';
+    }
   }
 
   window.toggleVipProductModalDuration = function(checked) {
@@ -6840,10 +7155,8 @@ NT Eleganz`;
     const previewEl = document.getElementById('vip-p-discount-preview');
     if (!previewEl) return;
 
-    const editId = document.getElementById('vip-p-id')?.value;
-    const select = document.getElementById('vip-p-select');
-    const pId = editId || select?.value;
-    const p = (allProducts || []).find(item => item.id === pId);
+    const pId = document.getElementById('vip-p-id')?.value;
+    const p = (allProducts || []).find(item => String(item.id) === String(pId));
 
     const discountVal = parseFloat(document.getElementById('vip-p-discount')?.value || '0') || 0;
     if (!p || discountVal <= 0) {
@@ -6862,12 +7175,10 @@ NT Eleganz`;
   };
 
   window.saveVipProductModal = async function() {
-    const editId = document.getElementById('vip-p-id')?.value;
-    const select = document.getElementById('vip-p-select');
-    const productId = editId || select?.value;
+    const productId = document.getElementById('vip-p-id')?.value;
 
     if (!productId) {
-      alert('Selecione um produto da lista.');
+      alert('Selecione uma peça na lista acima antes de salvar.');
       return;
     }
 
