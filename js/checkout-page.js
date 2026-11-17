@@ -622,7 +622,6 @@
         if (tabCard) tabCard.classList.add('active');
         if (panelCard) panelCard.style.display = 'block';
         updateInstallmentsSimulation();
-        populateWppInstallments();
       }
       updatePaymentButtonText();
       updateProgress();
@@ -1151,22 +1150,13 @@
     if (cardBtnCard) cardBtnCard.textContent = 'Finalizar pedido';
     if (cardBtnApplePay) cardBtnApplePay.textContent = 'Finalizar pedido';
 
-    // Botão final: no cartão vira "Finalizar no cartão pelo WhatsApp" (verde);
-    // no Pix/outros, "Finalizar pedido" normal (gera QR + copia e cola).
     const finishBtn = document.getElementById('chk-btn-finish-order');
     const finishTxt = document.getElementById('chk-finish-btn-text');
     if (finishBtn && finishTxt) {
-      if (selectedPaymentMethod === 'card') {
-        finishTxt.innerHTML = '<span style="display:inline-flex;align-items:center;justify-content:center;gap:8px;"><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" style="flex:0 0 auto;"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>Finalizar no cartão pelo WhatsApp</span>';
-        finishBtn.style.background = '#25D366';
-        finishBtn.style.borderColor = '#25D366';
-        finishBtn.style.color = '#ffffff';
-      } else {
-        finishTxt.textContent = 'Finalizar pedido';
-        finishBtn.style.background = '';
-        finishBtn.style.borderColor = '';
-        finishBtn.style.color = '';
-      }
+      finishTxt.textContent = 'Finalizar pedido';
+      finishBtn.style.background = '';
+      finishBtn.style.borderColor = '';
+      finishBtn.style.color = '';
     }
 
     const btn = document.getElementById('chk-submit-mercadopago');
@@ -1202,7 +1192,7 @@
     if (el) el.value = val;
   }
 
-  function validateCheckoutForm(skipCard) {
+  function validateCheckoutForm() {
     const name = getVal('chk-name');
     const email = getVal('chk-email');
     const phone = getVal('chk-phone').replace(/\D/g, '');
@@ -1246,7 +1236,7 @@
       return false;
     }
 
-    if (selectedPaymentMethod === 'card' && !skipCard) {
+    if (selectedPaymentMethod === 'card') {
       const cardNum = getVal('chk-card-number').replace(/\D/g, '');
       const cardName = getVal('chk-card-name');
       const cardExp = getVal('chk-card-expiry');
@@ -1791,109 +1781,6 @@
     try {
       localStorage.removeItem(CART_STORAGE_KEY);
     } catch (_) {}
-  }
-
-  // ── Cartão pelo WhatsApp (enquanto o pagamento direto no cartão está instável no MP) ──
-  function chkTotalNumber() {
-    const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
-    const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping.price || 0);
-    return subtotal + effectiveShippingPrice;
-  }
-
-  function getWppInstallments() {
-    const sel = document.getElementById('chk-wpp-installments');
-    return sel ? (parseInt(sel.value, 10) || 1) : 1;
-  }
-
-  // Preenche as parcelas respeitando o mínimo de R$5 por parcela do Mercado Pago.
-  function populateWppInstallments() {
-    const sel = document.getElementById('chk-wpp-installments');
-    if (!sel) return;
-    const total = chkTotalNumber();
-    const maxInst = Math.max(1, Math.min(12, Math.floor(total / 5)));
-    const cur = sel.value;
-    sel.innerHTML = '';
-    for (let i = 1; i <= maxInst; i++) {
-      const opt = document.createElement('option');
-      opt.value = String(i);
-      opt.textContent = (i === 1)
-        ? `1x de ${fmtMoney(total)} (à vista)`
-        : `${i}x de ${fmtMoney(total / i)}`;
-      sel.appendChild(opt);
-    }
-    if (cur && parseInt(cur, 10) <= maxInst) sel.value = cur;
-  }
-
-  async function submitCardViaWhatsApp() {
-    // Não valida os campos do cartão (estão ocultos): só cliente, endereço e frete.
-    if (!validateCheckoutForm(true)) {
-      if (!validateStep1()) goToStep(1);
-      else if (!validateStep2() || !validateStep3()) goToStep(2);
-      return;
-    }
-    const customer = getCustomerPayload();
-    const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
-    const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping.price || 0);
-    const totalNum = subtotal + effectiveShippingPrice;
-    const totalVal = fmtMoney(totalNum);
-    const inst = getWppInstallments();
-    const trackingData = window.nteTracking ? window.nteTracking.getTrackingData() : {};
-    const orderCode = 'NTE-' + Math.floor(1000 + Math.random() * 9000);
-
-    // Registra o pedido para a loja ter controle no painel
-    try {
-      await fetch('/api/orders.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          code: '#' + orderCode,
-          status: 'novo',
-          channel: 'whatsapp',
-          value: totalVal,
-          client: customer.name, clientName: customer.name,
-          phone: customer.phone, email: customer.email,
-          customer: customer, items: cartItems,
-          shipping: { ...selectedShipping, effectivePrice: effectiveShippingPrice },
-          paymentMethod: 'credit_card',
-          paymentMethodDetail: 'cartao_link_whatsapp',
-          installments: inst,
-          paymentStatus: 'pending',
-          notes: `Cliente quer pagar no CARTÃO em ${inst}x — gerar link de pagamento.`,
-          tracking: trackingData
-        })
-      });
-    } catch (e) {}
-
-    syncMeioCaminho(3, true, orderCode);
-    if (window.nteTracking && typeof window.nteTracking.trackOrderDispatch === 'function') {
-      window.nteTracking.trackOrderDispatch('whatsapp', { code: orderCode, items: cartItems, value: totalNum });
-    }
-
-    const itemsTxt = (cartItems || []).map((it) => {
-      const q = it.qty || it.quantity || 1;
-      const nm = it.name || it.title || 'Produto';
-      const sz = it.size ? ` • Tam ${it.size}` : '';
-      const cr = it.color ? ` • Cor ${it.color}` : '';
-      return `• ${q}x ${nm}${sz}${cr}`;
-    }).join('\n');
-
-    const msg = [
-      `*NT ELEGANZ — PAGAMENTO NO CARTÃO (LINK)*`,
-      ``,
-      `Olá! Quero finalizar minha compra no *cartão*, mas o pagamento direto no site está instável. Podem gerar o *link de pagamento* pra mim?`,
-      ``,
-      `*Pedido:* #${orderCode}`,
-      `*Valor:* ${totalVal}`,
-      `*Parcelamento desejado:* ${inst}x${inst > 1 ? ` de ${fmtMoney(totalNum / inst)}` : ' (à vista)'}`,
-      ``,
-      `*Itens:*`,
-      itemsTxt || '—',
-      ``,
-      `*Cliente:* ${customer.name}`,
-      `*CPF:* ${customer.cpf || '—'}`
-    ].join('\n');
-
-    window.location.href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
   }
 
   // ── Finalização via Concierge no WhatsApp (Alternativa) ──
@@ -2508,8 +2395,7 @@
     const btnFinishOrder = document.getElementById('chk-btn-finish-order');
     if (btnFinishOrder) {
       btnFinishOrder.addEventListener('click', () => {
-        // No cartão, não validar os campos de cartão (ocultos): finaliza pelo WhatsApp.
-        if (!validateCheckoutForm(selectedPaymentMethod === 'card')) {
+        if (!validateCheckoutForm()) {
           if (!validateStep1()) {
             goToStep(1);
           } else if (!validateStep2() || !validateStep3()) {
@@ -2523,24 +2409,12 @@
         if (selectedPaymentMethod === 'pix') {
           submitPixPayment();
         } else if (selectedPaymentMethod === 'card') {
-          // Cartão direto está instável no MP: finaliza pelo WhatsApp (link de pagamento).
-          submitCardViaWhatsApp();
+          submitCardPayment();
         } else {
           submitTransparentPayment();
         }
       });
     }
-
-    // Botões do aviso de cartão (instabilidade): WhatsApp e "prefiro Pix"
-    const btnWppCard = document.getElementById('chk-wpp-card-btn');
-    if (btnWppCard) btnWppCard.addEventListener('click', () => submitCardViaWhatsApp());
-    const btnWppToPix = document.getElementById('chk-wpp-to-pix');
-    if (btnWppToPix) btnWppToPix.addEventListener('click', () => {
-      // selectMethod não está neste escopo; aciona a aba oficial do Pix (que já troca o método).
-      const pixTab = document.getElementById('tab-method-pix');
-      if (pixTab) pixTab.click();
-      document.getElementById('panel-pix')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
 
     // Inicializa a Busca Nativa de CEP
     setupInlineCepSearch();
