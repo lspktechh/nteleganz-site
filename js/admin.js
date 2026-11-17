@@ -2311,6 +2311,33 @@
     return isPaid || isWpp;
   }
 
+  window.isOrderEligibleForShippingLabel = isOrderEligibleForShippingLabel;
+  function isOrderEligibleForShippingLabel(o) {
+    if (!o) return false;
+    const s = String(o.status || '').toLowerCase().trim();
+    const ps = String(o.paymentStatus || (o.raw_data && o.raw_data.paymentStatus) || '').toLowerCase().trim();
+
+    // 1. Bloqueia estritamente status desqualificantes: reembolsados, pendentes, cancelados, contestados
+    const disqualifiedStatuses = [
+      'refunded', 'reembolsado', 'estornado',
+      'cancelado', 'cancelled',
+      'pendente', 'pending', 'novo', 'aguardando',
+      'chargeback', 'contestado', 'recusado', 'rejeitado'
+    ];
+    if (disqualifiedStatuses.includes(s) || disqualifiedStatuses.includes(ps)) {
+      return false;
+    }
+
+    // 2. Apenas pedidos efetivamente pagos / confirmados / em separação / enviados / entregues
+    const qualifyingOrderStatuses = ['pago', 'confirmado', 'em_separacao', 'enviado', 'entregue', 'concluido'];
+    const qualifyingPaymentStatuses = ['approved', 'paid'];
+
+    const hasPaidOrderStatus = qualifyingOrderStatuses.includes(s);
+    const hasPaidPaymentStatus = qualifyingPaymentStatuses.includes(ps);
+
+    return hasPaidOrderStatus || hasPaidPaymentStatus;
+  }
+
   window.getGatewayStatusInfo = getGatewayStatusInfo;
   function getGatewayStatusInfo(order) {
     if (!order) {
@@ -2688,10 +2715,12 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               <span>Ver</span>
             </button>
-            <button class="btn ${isOrderPaidOrConfirmed(o) ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="event.stopPropagation(); openShippingLabelModal('${escHtml(o.id)}')" title="Gerar Etiqueta da Caixa para Envio" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; ${isOrderPaidOrConfirmed(o) ? 'background:#0f172a; color:#fff;' : ''}">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              <span>Etiqueta</span>
-            </button>
+            ${isOrderEligibleForShippingLabel(o) ? `
+              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); openShippingLabelModal('${escHtml(o.id)}')" title="Gerar Etiqueta da Caixa para Envio" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:#0f172a; color:#fff;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>Etiqueta</span>
+              </button>
+            ` : ''}
             <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDeleteOrder('${o.id}')" title="Excluir" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
               <span>Excluir</span>
@@ -3212,15 +3241,18 @@
     // ── MODO VISUALIZAÇÃO DETALHADA E COMPLETA DO PEDIDO ──
     const code = orderData.code || ('#NTE-' + String(orderData.id).slice(-4).toUpperCase());
     const isPaid = isOrderPaidOrConfirmed(orderData);
+    const canGenerateLabel = isOrderEligibleForShippingLabel(orderData);
     if (title) title.textContent = `Detalhes do Pedido ${code}`;
     if (footer) {
       footer.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:10px; flex-wrap:wrap;">
           <div>
-            <button type="button" class="btn ${isPaid ? 'btn-primary' : 'btn-secondary'}" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; ${isPaid ? 'background:#0f172a; color:#fff;' : ''}">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              <span>Gerar Etiqueta da Caixa</span>
-            </button>
+            ${canGenerateLabel ? `
+              <button type="button" class="btn btn-primary" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; background:#0f172a; color:#fff;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>Gerar Etiqueta da Caixa</span>
+              </button>
+            ` : ''}
           </div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-secondary" onclick="closeOrderModal()">Fechar</button>
@@ -3356,10 +3388,12 @@
           <span class="badge" style="font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; display:inline-flex; align-items:center; gap:5px; color:${gwInfo.color}; background:${gwInfo.color}15; border:1px solid ${gwInfo.color}35;">
             ${escHtml(gwInfo.label)}
           </span>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="font-size:11px; font-weight:700; padding:4px 10px; display:inline-flex; align-items:center; gap:5px; background:#0f172a; color:#fff; border:none;" title="Gerar etiqueta para colar na caixa">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-            <span>Gerar Etiqueta</span>
-          </button>
+          ${canGenerateLabel ? `
+            <button type="button" class="btn btn-primary btn-sm" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="font-size:11px; font-weight:700; padding:4px 10px; display:inline-flex; align-items:center; gap:5px; background:#0f172a; color:#fff; border:none;" title="Gerar etiqueta para colar na caixa">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Gerar Etiqueta</span>
+            </button>
+          ` : ''}
           <a href="/order/${encodeURIComponent(code.replace('#',''))}" target="_blank" class="btn btn-secondary btn-sm" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px; text-decoration:none;">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             Ver no Site
@@ -3994,10 +4028,18 @@
       order = allOrders.find(o => String(o.id) === String(orderId) || String(o.code) === String(orderId));
     }
     if (!order && allOrders.length > 0) {
-      order = allOrders[0];
+      order = allOrders.find(o => isOrderEligibleForShippingLabel(o)) || null;
     }
     if (!order) {
-      alert('Nenhum pedido encontrado para gerar etiqueta.');
+      alert('Nenhum pedido pago encontrado para gerar etiqueta.');
+      return;
+    }
+
+    if (!isOrderEligibleForShippingLabel(order)) {
+      const gw = getGatewayStatusInfo(order);
+      const statusLabel = gw.label || order.status || 'não pago';
+      showToast('!', 'Etiqueta indisponível', `Etiqueta indisponível para pedidos não pagos (Status: ${statusLabel}).`);
+      alert(`Atenção: Não é possível gerar etiqueta para este pedido.\n\nStatus atual: ${statusLabel}\n\nEtiquetas de envio só podem ser geradas para pedidos com pagamento aprovado (pagos). Pedidos reembolsados, pendentes ou cancelados não têm etiqueta liberada.`);
       return;
     }
 
