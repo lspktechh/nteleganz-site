@@ -88,8 +88,48 @@ if ($order) {
 
 $displayCode = $order['code'] ?? ($cleanCode !== '' ? '#' . $cleanCode : '#NTE-PEDIDO');
 $status = strtolower((string)($order['status'] ?? 'novo'));
-$totalValue = $order['value'] ?? '';
+$totalValue = (string)($order['formattedTotalPaid'] ?? ($order['breakdown']['total'] ?? ($order['value'] ?? '')));
 $createdAt = $order['createdAt'] ?? date('c');
+
+// Detalhamento Financeiro
+$itemsSubtotalNum = 0.0;
+if (isset($order['subtotalNum']) && (float)$order['subtotalNum'] > 0) {
+    $itemsSubtotalNum = (float)$order['subtotalNum'];
+} elseif (isset($order['breakdown']['subtotalNum']) && (float)$order['breakdown']['subtotalNum'] > 0) {
+    $itemsSubtotalNum = (float)$order['breakdown']['subtotalNum'];
+} else {
+    foreach ($items as $it) {
+        $q = max(1, (int)($it['qty'] ?? 1));
+        $rawP = preg_replace('/[^\d,.]/', '', (string)($it['price'] ?? '0'));
+        $pf = (float)str_replace(',', '.', $rawP);
+        $itemsSubtotalNum += ($pf * $q);
+    }
+}
+$subtotalVal = !empty($order['subtotal']) ? (string)$order['subtotal'] : ('R$ ' . number_format($itemsSubtotalNum, 2, ',', '.'));
+
+$shippingObj = is_array($order['shipping'] ?? null) ? $order['shipping'] : [];
+$shippingName = $shippingObj['name'] ?? ($order['breakdown']['shippingName'] ?? 'Envio Padrão');
+$shippingNum = isset($order['shippingNum']) ? (float)$order['shippingNum'] : (isset($shippingObj['effectivePrice']) ? (float)$shippingObj['effectivePrice'] : (isset($shippingObj['price']) ? (float)$shippingObj['price'] : 0.0));
+$shippingVal = !empty($order['shippingCost']) ? (string)$order['shippingCost'] : ($shippingNum > 0 ? ('R$ ' . number_format($shippingNum, 2, ',', '.')) : 'Grátis');
+
+$interestNum = isset($order['interestAmount']) ? (float)$order['interestAmount'] : (isset($order['breakdown']['interestNum']) ? (float)$order['breakdown']['interestNum'] : 0.0);
+$interestVal = !empty($order['formattedInterest']) ? (string)$order['formattedInterest'] : ($interestNum > 0 ? ('R$ ' . number_format($interestNum, 2, ',', '.')) : '');
+
+$installmentsCount = (int)($order['installments'] ?? ($order['breakdown']['installments'] ?? 1));
+$instAmtStr = (string)($order['formattedInstallment'] ?? ($order['breakdown']['installmentAmount'] ?? ''));
+
+$payMethodRaw = strtolower((string)($order['paymentMethod'] ?? ($order['paymentMethodDetail'] ?? 'pix')));
+if (strpos($payMethodRaw, 'card') !== false || strpos($payMethodRaw, 'cartao') !== false || strpos($payMethodRaw, 'credit') !== false) {
+    $payMethodLabel = $installmentsCount > 1
+        ? "Cartão de Crédito ({$installmentsCount}x" . ($instAmtStr ? " de {$instAmtStr}" : "") . ")"
+        : "Cartão de Crédito à vista";
+} elseif (strpos($payMethodRaw, 'apple') !== false) {
+    $payMethodLabel = "Apple Pay";
+} elseif (strpos($payMethodRaw, 'whatsapp') !== false) {
+    $payMethodLabel = "WhatsApp";
+} else {
+    $payMethodLabel = "Pix Instantâneo";
+}
 
 $statusLabels = [
     'novo' => ['label' => 'Aguardando Atendimento', 'class' => 'status-badge--pending', 'icon' => '⏳'],
@@ -869,18 +909,24 @@ if (strpos($firstItemImg, 'http') !== 0) {
         <tbody>
           <tr>
             <td>Subtotal dos produtos</td>
-            <td id="summary-subtotal"><?= htmlspecialchars($totalValue ?: 'A calcular', ENT_QUOTES, 'UTF-8') ?></td>
+            <td id="summary-subtotal"><?= htmlspecialchars($subtotalVal, ENT_QUOTES, 'UTF-8') ?></td>
           </tr>
           <tr>
-            <td>Envio / Frete</td>
-            <td><span style="color:#1b793f; font-weight:600;">A combinar via WhatsApp</span></td>
+            <td>Envio / Frete (<?= htmlspecialchars($shippingName, ENT_QUOTES, 'UTF-8') ?>)</td>
+            <td id="summary-shipping"><?= htmlspecialchars($shippingVal, ENT_QUOTES, 'UTF-8') ?></td>
           </tr>
+          <?php if (!empty($interestVal) && $interestVal !== 'R$ 0,00' && $interestVal !== '0'): ?>
+          <tr>
+            <td style="color:#b45309;">Juros de Parcelamento (<?= (int)$installmentsCount ?>x no cartão)</td>
+            <td style="color:#b45309; font-weight:600;">+ <?= htmlspecialchars($interestVal, ENT_QUOTES, 'UTF-8') ?></td>
+          </tr>
+          <?php endif; ?>
           <tr>
             <td>Formas de Pagamento</td>
-            <td>Pix com aprovação imediata ou Cartão</td>
+            <td><?= htmlspecialchars($payMethodLabel, ENT_QUOTES, 'UTF-8') ?></td>
           </tr>
           <tr class="total-row">
-            <td>Valor Total</td>
+            <td>Valor Total Pago</td>
             <td id="summary-total"><?= htmlspecialchars($totalValue ?: 'A calcular', ENT_QUOTES, 'UTF-8') ?></td>
           </tr>
         </tbody>

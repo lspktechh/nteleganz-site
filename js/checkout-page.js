@@ -1514,7 +1514,15 @@
           clearInterval(countdownInterval);
           // Marca definitivamente como Concluído / Recuperado no Meio Caminho
           syncMeioCaminho(3, true, orderCode, 'recuperado');
-          showSuccessScreen(orderCode, totalFormatted);
+          showSuccessScreen(orderCode, {
+            total: totalFormatted,
+            subtotal: fmtMoney(subtotal),
+            shipping: selectedShipping ? (selectedShipping.price > 0 ? fmtMoney(selectedShipping.price) : 'Grátis') : 'R$ 0,00',
+            shippingName: selectedShipping?.name || 'Frete Padrão',
+            interest: null,
+            installments: 1,
+            paymentMethod: 'pix'
+          });
         }
       } catch (e) {
         console.warn('Erro ao verificar status do pagamento:', e);
@@ -1717,12 +1725,24 @@
             code: finalCode,
             channel: 'checkout',
             paymentMethod: 'credit_card',
+            paymentMethodDetail: 'cartao_' + brand,
             client: getVal('chk-name'),
             clientName: getVal('chk-name'),
             phone: getVal('chk-phone'),
             email: getVal('chk-email'),
             customer: getCustomerPayload(),
             value: data.total || fmtMoney(getFinalTotalNumber()),
+            baseValue: fmtMoney(subtotal + effectiveShippingPrice),
+            subtotal: data.subtotal || fmtMoney(subtotal),
+            shippingCost: data.shipping || (effectiveShippingPrice > 0 ? fmtMoney(effectiveShippingPrice) : 'Grátis'),
+            interestAmount: data.interestNum || 0,
+            formattedInterest: data.interest || 'R$ 0,00',
+            totalPaidAmount: data.totalPaidNum || 0,
+            formattedTotalPaid: data.total || fmtMoney(getFinalTotalNumber()),
+            installments: data.installments || installments,
+            installmentAmount: data.installmentAmount || '',
+            formattedInstallment: data.installmentAmount || '',
+            breakdown: data.breakdown || null,
             items: cartItems,
             shipping: {
               ...selectedShipping,
@@ -1734,8 +1754,17 @@
         });
       } catch (_) {}
 
-      // Sucesso na hora!
-      showSuccessScreen(finalCode, data.total || fmtMoney(getFinalTotalNumber()));
+      // Sucesso na hora com dados financeiros detalhados!
+      showSuccessScreen(finalCode, {
+        total: data.total || data.totalPaid || fmtMoney(getFinalTotalNumber()),
+        subtotal: data.subtotal || fmtMoney(subtotal),
+        shipping: data.shipping || (effectiveShippingPrice > 0 ? fmtMoney(effectiveShippingPrice) : 'Grátis'),
+        shippingName: data.shippingName || selectedShipping?.name || 'Frete Padrão',
+        interest: data.interest || (data.interestNum > 0 ? fmtMoney(data.interestNum) : null),
+        installments: data.installments || installments,
+        installmentAmount: data.installmentAmount || '',
+        paymentMethod: 'credit_card'
+      });
 
     } catch (err) {
       console.error('Erro ao processar cartão:', err);
@@ -1747,8 +1776,8 @@
     }
   }
 
-  // ── Exibição da Tela de Sucesso ──
-  function showSuccessScreen(orderCode, totalStr) {
+  // ── Exibição da Tela de Sucesso com Resumo Detalhado ──
+  function showSuccessScreen(orderCode, details) {
     const layoutGrid = document.getElementById('chk-layout-grid');
     const pixCard = document.getElementById('chk-pix-active-card');
     const successScreen = document.getElementById('chk-success-screen');
@@ -1761,8 +1790,72 @@
     const codeEl = document.getElementById('chk-success-order-code');
     if (codeEl) codeEl.textContent = cleanCode;
 
+    let totalStr = '';
+    let subtotalStr = '';
+    let shippingStr = '';
+    let shippingName = '';
+    let interestStr = '';
+    let instCount = 1;
+    let instAmountStr = '';
+    let method = selectedPaymentMethod;
+
+    if (typeof details === 'object' && details !== null) {
+      totalStr = details.total || details.totalPaid || '';
+      subtotalStr = details.subtotal || '';
+      shippingStr = details.shipping || '';
+      shippingName = details.shippingName || '';
+      interestStr = details.interest || '';
+      instCount = parseInt(details.installments || 1, 10) || 1;
+      instAmountStr = details.installmentAmount || '';
+      method = details.paymentMethod || selectedPaymentMethod;
+    } else if (typeof details === 'string') {
+      totalStr = details;
+    }
+
+    if (!totalStr) totalStr = fmtMoney(getFinalTotalNumber());
+    if (!subtotalStr) subtotalStr = fmtMoney(subtotal);
+    if (!shippingStr) {
+      const isFree = selectedShipping && selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
+      const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping?.price || 0);
+      shippingStr = effectiveShippingPrice > 0 ? fmtMoney(effectiveShippingPrice) : 'Grátis';
+      shippingName = selectedShipping?.name || 'Frete';
+    }
+
+    const subtotalEl = document.getElementById('chk-success-subtotal');
+    if (subtotalEl) subtotalEl.textContent = subtotalStr;
+
+    const shippingEl = document.getElementById('chk-success-shipping');
+    if (shippingEl) shippingEl.textContent = shippingStr;
+
+    const shipLabelEl = document.getElementById('chk-success-shipping-label');
+    if (shipLabelEl) shipLabelEl.textContent = shippingName ? `Frete (${stripEmojis(shippingName)})` : 'Frete';
+
+    const interestRow = document.getElementById('chk-success-interest-row');
+    const interestEl = document.getElementById('chk-success-interest');
+    const interestLabelEl = document.getElementById('chk-success-interest-label');
+
+    const methodEl = document.getElementById('chk-success-method');
+    if (method === 'pix') {
+      if (methodEl) methodEl.textContent = 'Pix Instantâneo';
+      if (interestRow) interestRow.style.display = 'none';
+    } else {
+      if (instCount > 1) {
+        if (methodEl) methodEl.textContent = `Cartão de Crédito (${instCount}x${instAmountStr ? ` de ${instAmountStr}` : ''})`;
+      } else {
+        if (methodEl) methodEl.textContent = 'Cartão de Crédito à vista';
+      }
+
+      if (interestStr && interestStr !== 'R$ 0,00' && interestStr !== '0' && interestStr !== 'R$ 0') {
+        if (interestRow) interestRow.style.display = 'flex';
+        if (interestEl) interestEl.textContent = `+ ${interestStr}`;
+        if (interestLabelEl) interestLabelEl.textContent = `Juros de Parcelamento (${instCount}x)`;
+      } else {
+        if (interestRow) interestRow.style.display = 'none';
+      }
+    }
+
     const totalEl = document.getElementById('chk-success-total');
-    if (totalEl) totalEl.textContent = totalStr || fmtMoney(getFinalTotalNumber());
+    if (totalEl) totalEl.textContent = totalStr;
 
     const emailEl = document.getElementById('chk-success-email');
     const emailVal = getVal('chk-email');

@@ -252,6 +252,10 @@ if ($orderCode !== '') {
 
     if ($isApproved) {
         $dateApproved = $payment['date_approved'] ?? date('c');
+        $baseAmt = (float)($payment['transaction_amount'] ?? 0);
+        $totalPaidAmt = isset($payment['transaction_details']['total_paid_amount']) ? (float)$payment['transaction_details']['total_paid_amount'] : $baseAmt;
+        $instAmt = isset($payment['transaction_details']['installment_amount']) ? (float)$payment['transaction_details']['installment_amount'] : ($totalPaidAmt / max(1, $mpInstallments));
+        $interestAmt = max(0, round($totalPaidAmt - $baseAmt, 2));
 
         $updateData = [
             'status' => 'pago',
@@ -262,6 +266,20 @@ if ($orderCode !== '') {
             'installments' => $mpInstallments,
             'mercadopagoPaymentId' => (string)$paymentId
         ];
+
+        if ($totalPaidAmt > 0) {
+            $updateData['totalPaidAmount'] = $totalPaidAmt;
+            $updateData['formattedTotalPaid'] = 'R$ ' . number_format($totalPaidAmt, 2, ',', '.');
+            $updateData['value'] = 'R$ ' . number_format($totalPaidAmt, 2, ',', '.');
+        }
+        if ($interestAmt > 0) {
+            $updateData['interestAmount'] = $interestAmt;
+            $updateData['formattedInterest'] = 'R$ ' . number_format($interestAmt, 2, ',', '.');
+        }
+        if ($instAmt > 0) {
+            $updateData['installmentAmount'] = $instAmt;
+            $updateData['formattedInstallment'] = 'R$ ' . number_format($instAmt, 2, ',', '.');
+        }
 
         // Atualiza o pedido direto no armazenamento
         updateOrder($cleanCode, $updateData);

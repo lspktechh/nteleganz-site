@@ -2662,7 +2662,12 @@
         </td>
         <td>${productDetails}</td>
         <td>${escHtml(tamCorText)}</td>
-        <td style="color:var(--gold, #c9a84c); font-weight:600;">${escHtml(o.value || '—')}</td>
+        <td style="color:var(--gold, #c9a84c); font-weight:600;">
+          ${escHtml(o.formattedTotalPaid || o.value || '—')}
+          ${(o.formattedInterest && o.formattedInterest !== 'R$ 0,00' && o.formattedInterest !== '0')
+            ? `<div style="font-size:10.5px; color:var(--text-muted); font-weight:400; line-height:1.2; margin-top:2px;">${o.installments ? `${o.installments}x • ` : ''}+ ${escHtml(o.formattedInterest)} juros</div>`
+            : ''}
+        </td>
         <td>
           <select class="admin-select" style="font-size:11px; padding:4px 24px 4px 6px;" onclick="event.stopPropagation()" onchange="updateOrderStatus('${o.id}', this.value)">
             ${['novo','confirmado','pago','enviado','entregue','cancelado'].map(s =>
@@ -3295,6 +3300,29 @@
     const utmTerm = trk?.utm_term || '—';
     const clickId = trk?.fbclid ? `fbclid: ${trk.fbclid.slice(0, 18)}...` : (trk?.gclid ? `gclid: ${trk.gclid.slice(0, 18)}...` : (trk?.ttclid ? `ttclid: ${trk.ttclid.slice(0, 18)}...` : ''));
 
+    // Resumo Financeiro Detalhado
+    const itemsSubtotalNum = itemsList.reduce((acc, it) => acc + (fmt.parsePrice(it.price) * (it.qty || 1)), 0);
+    const modalSubtotal = orderData.subtotal || orderData.breakdown?.subtotal || fmt.currency(itemsSubtotalNum);
+    const modalShipping = orderData.shippingCost || orderData.breakdown?.shipping || (shipPriceNum > 0 ? fmt.currency(shipPriceNum) : 'Grátis');
+
+    let modalInterest = orderData.formattedInterest || orderData.breakdown?.interest || null;
+    let interestNum = orderData.interestAmount || orderData.breakdown?.interestNum || 0;
+    if (!modalInterest && interestNum > 0) {
+      modalInterest = fmt.currency(interestNum);
+    }
+    if (modalInterest === 'R$ 0,00' || modalInterest === '0') {
+      modalInterest = null;
+    }
+
+    const instCount = parseInt(orderData.installments || orderData.breakdown?.installments || 1, 10) || 1;
+    const instAmtStr = orderData.formattedInstallment || orderData.breakdown?.installmentAmount || '';
+    const modalTotal = orderData.formattedTotalPaid || orderData.breakdown?.total || orderData.value || 'R$ 0,00';
+
+    let modalInstallmentDetail = '';
+    if (isCardPay && instCount > 1) {
+      modalInstallmentDetail = `Em ${instCount}x${instAmtStr ? ` de ${instAmtStr}` : ''} no cartão`;
+    }
+
     body.innerHTML = `
       <input type="hidden" id="order-edit-id" value="${escHtml(orderData.id)}">
       
@@ -3473,10 +3501,41 @@
             </div>
           ` : ''}
           <div>
-            <span style="color:var(--text-muted); font-size:11px; text-transform:uppercase; display:block;">Valor Total do Pedido:</span>
-            <strong style="color:var(--gold,#c9a84c); font-size:18px;">${escHtml(orderData.value || 'R$ 0,00')}</strong>
+            <span style="color:var(--text-muted); font-size:11px; text-transform:uppercase; display:block;">Valor Total Pago:</span>
+            <strong style="color:var(--gold,#c9a84c); font-size:18px;">${escHtml(modalTotal)}</strong>
           </div>
         </div>
+
+        <!-- Detalhamento Financeiro: Produtos + Frete + Juros = Total -->
+        <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 16px; margin-top:12px;">
+          <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:8px;">
+            Detalhamento da Cobrança
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; font-size:13px; color:var(--text-secondary);">
+            <span>Subtotal dos Produtos:</span>
+            <strong style="color:var(--text-primary); font-weight:600;">${escHtml(modalSubtotal)}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; font-size:13px; color:var(--text-secondary);">
+            <span>Frete (${escHtml(shipName)}):</span>
+            <strong style="color:var(--text-primary); font-weight:600;">${escHtml(modalShipping)}</strong>
+          </div>
+          ${modalInterest ? `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; font-size:13px; color:#b45309;">
+              <span>Juros de Parcelamento (${instCount}x no cartão):</span>
+              <strong style="font-weight:700;">+ ${escHtml(modalInterest)}</strong>
+            </div>
+          ` : ''}
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0 2px 0; margin-top:6px; border-top:1px dashed var(--border); font-size:14px;">
+            <span style="font-weight:700; color:var(--text-primary);">Total Pago pelo Cliente:</span>
+            <strong style="font-size:17px; color:var(--gold, #c9a84c); font-weight:800;">${escHtml(modalTotal)}</strong>
+          </div>
+          ${modalInstallmentDetail ? `
+            <div style="text-align:right; font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+              ${escHtml(modalInstallmentDetail)}
+            </div>
+          ` : ''}
+        </div>
+
         ${orderData.pixQrCode ? `
           <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-top:8px;">
             <div style="font-size:12px; color:var(--text-secondary); display:flex; align-items:center; gap:6px;">

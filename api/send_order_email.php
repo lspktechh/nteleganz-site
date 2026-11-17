@@ -15,12 +15,83 @@ function sendOrderConfirmationEmail(array $order): bool {
     $customerName = trim((string)($order['customer']['name'] ?? ($order['clientName'] ?? 'Cliente')));
     $code = strtoupper(ltrim((string)($order['code'] ?? '#NTE-' . rand(1000, 9999)), '#'));
     $displayCode = '#' . $code;
-    $totalValue = (string)($order['value'] ?? 'R$ 0,00');
     $items = is_array($order['items'] ?? null) ? $order['items'] : [];
     $shipping = is_array($order['shipping'] ?? null) ? $order['shipping'] : [];
-    $shippingName = $shipping['name'] ?? 'Envio Especial Segurado';
-    $shippingPrice = isset($shipping['price']) ? 'R$ ' . number_format((float)$shipping['price'], 2, ',', '.') : 'Incluso';
+
+    // Subtotal dos itens
+    $itemsSubtotal = 0.0;
+    if (isset($order['subtotalNum']) && (float)$order['subtotalNum'] > 0) {
+        $itemsSubtotal = (float)$order['subtotalNum'];
+    } elseif (isset($order['breakdown']['subtotalNum']) && (float)$order['breakdown']['subtotalNum'] > 0) {
+        $itemsSubtotal = (float)$order['breakdown']['subtotalNum'];
+    } else {
+        foreach ($items as $item) {
+            $pQty = max(1, (int)($item['qty'] ?? 1));
+            $rawPrice = preg_replace('/[^\d,.]/', '', (string)($item['price'] ?? '0'));
+            $priceFloat = (float)str_replace(',', '.', $rawPrice);
+            $itemsSubtotal += ($priceFloat * $pQty);
+        }
+    }
+    $formattedSubtotal = !empty($order['subtotal'])
+        ? (string)$order['subtotal']
+        : ('R$ ' . number_format($itemsSubtotal, 2, ',', '.'));
+
+    // Frete
+    $shippingNum = 0.0;
+    if (isset($order['shippingNum'])) {
+        $shippingNum = (float)$order['shippingNum'];
+    } elseif (isset($shipping['effectivePrice'])) {
+        $shippingNum = (float)$shipping['effectivePrice'];
+    } elseif (isset($shipping['price'])) {
+        $shippingNum = (float)$shipping['price'];
+    }
+    $shippingName = $shipping['name'] ?? ($order['breakdown']['shippingName'] ?? 'Envio Especial Segurado');
     $shippingDeadline = $shipping['deadline'] ?? '3 a 7 dias úteis';
+    $formattedShipping = !empty($order['shippingCost'])
+        ? (string)$order['shippingCost']
+        : ($shippingNum > 0 ? ('R$ ' . number_format($shippingNum, 2, ',', '.')) : 'Grátis');
+
+    // Juros de parcelamento
+    $interestNum = 0.0;
+    if (isset($order['interestAmount']) && (float)$order['interestAmount'] > 0) {
+        $interestNum = (float)$order['interestAmount'];
+    } elseif (isset($order['breakdown']['interestNum']) && (float)$order['breakdown']['interestNum'] > 0) {
+        $interestNum = (float)$order['breakdown']['interestNum'];
+    }
+    $formattedInterest = !empty($order['formattedInterest'])
+        ? (string)$order['formattedInterest']
+        : ('R$ ' . number_format($interestNum, 2, ',', '.'));
+
+    // Parcelas e Método
+    $installments = (int)($order['installments'] ?? ($order['breakdown']['installments'] ?? 1));
+    $installmentAmountStr = (string)($order['formattedInstallment'] ?? ($order['breakdown']['installmentAmount'] ?? ''));
+    $payMethodRaw = strtolower((string)($order['paymentMethod'] ?? ($order['paymentMethodDetail'] ?? 'pix')));
+
+    $isCard = (strpos($payMethodRaw, 'card') !== false || strpos($payMethodRaw, 'cartao') !== false || strpos($payMethodRaw, 'credit') !== false);
+    if ($isCard) {
+        $paymentMethodLabel = $installments > 1
+            ? "Cartão de Crédito ({$installments}x" . ($installmentAmountStr ? " de {$installmentAmountStr}" : "") . ")"
+            : "Cartão de Crédito à vista";
+    } elseif (strpos($payMethodRaw, 'apple') !== false) {
+        $paymentMethodLabel = "Apple Pay";
+    } elseif (strpos($payMethodRaw, 'whatsapp') !== false) {
+        $paymentMethodLabel = "WhatsApp";
+    } else {
+        $paymentMethodLabel = "Pix Instantâneo";
+    }
+
+    // Total pago final
+    $totalValue = (string)($order['formattedTotalPaid'] ?? ($order['breakdown']['total'] ?? ($order['value'] ?? 'R$ 0,00')));
+
+    $interestRowHtml = '';
+    if ($interestNum > 0) {
+        $instSuffix = ($installments > 1) ? " ({$installments}x no cartão)" : "";
+        $interestRowHtml = "
+                      <tr>
+                        <td style=\"padding:4px 0;color:#9b5a1a;\">Juros de Parcelamento{$instSuffix}:</td>
+                        <td align=\"right\" style=\"padding:4px 0;font-weight:600;color:#9b5a1a;\">+ {$formattedInterest}</td>
+                      </tr>";
+    }
 
     $addr = is_array($order['customer']['address'] ?? null) ? $order['customer']['address'] : [];
     $street = $addr['street'] ?? '';
@@ -104,16 +175,41 @@ function sendOrderConfirmationEmail(array $order): bool {
                 Agradecemos por sua preferência. Seu pedido foi recebido com sucesso pela curadoria da <strong>NT Eleganz</strong> e já está sendo preparado com todo o cuidado e sofisticação.
               </p>
 
-              <!-- Box Número do Pedido -->
-              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#faf8f5;border:1px solid #ebe5dc;border-radius:6px;padding:15px;margin-bottom:25px;">
+              <!-- Box Número do Pedido e Resumo Financeiro Detalhado -->
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#faf8f5;border:1px solid #ebe5dc;border-radius:6px;padding:16px 20px;margin-bottom:25px;">
                 <tr>
-                  <td>
-                    <div style="font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:0.1em;">Código do Pedido</div>
-                    <div style="font-size:18px;font-weight:700;color:#0b1a15;letter-spacing:0.05em;margin-top:2px;">{$displayCode}</div>
+                  <td style="padding-bottom:12px;border-bottom:1px solid #ebe5dc;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td>
+                          <div style="font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:0.1em;">Código do Pedido</div>
+                          <div style="font-size:18px;font-weight:700;color:#0b1a15;letter-spacing:0.05em;margin-top:2px;">{$displayCode}</div>
+                        </td>
+                        <td align="right">
+                          <div style="font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:0.1em;">Forma de Pagamento</div>
+                          <div style="font-size:13px;font-weight:600;color:#122f26;margin-top:2px;">{$paymentMethodLabel}</div>
+                        </td>
+                      </tr>
+                    </table>
                   </td>
-                  <td align="right">
-                    <div style="font-size:11px;color:#8a8a8a;text-transform:uppercase;letter-spacing:0.1em;">Valor Total</div>
-                    <div style="font-size:18px;font-weight:700;color:#122f26;margin-top:2px;">{$totalValue}</div>
+                </tr>
+                <tr>
+                  <td style="padding-top:12px;">
+                    <table width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:13px;color:#444444;">
+                      <tr>
+                        <td style="padding:4px 0;">Produtos:</td>
+                        <td align="right" style="padding:4px 0;font-weight:600;color:#111111;">{$formattedSubtotal}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding:4px 0;">Frete ({$shippingName}):</td>
+                        <td align="right" style="padding:4px 0;font-weight:600;color:#111111;">{$formattedShipping}</td>
+                      </tr>
+                      {$interestRowHtml}
+                      <tr>
+                        <td style="padding:10px 0 0 0;border-top:1px dashed #dcd5ca;font-size:14px;font-weight:700;color:#0b1a15;">Valor Total Pago:</td>
+                        <td align="right" style="padding:10px 0 0 0;border-top:1px dashed #dcd5ca;font-size:16px;font-weight:700;color:#122f26;">{$totalValue}</td>
+                      </tr>
+                    </table>
                   </td>
                 </tr>
               </table>

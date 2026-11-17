@@ -827,12 +827,55 @@ if ($action === 'process_pix') {
     $ticketUrl = $txData['ticket_url'] ?? '';
     $status = strtolower((string)($payData['status'] ?? 'pending'));
 
+    // Subtotal dos itens e frete para detalhamento
+    $itemsSubtotalPix = 0.0;
+    if (!empty($items) && is_array($items)) {
+        foreach ($items as $it) {
+            $qty = max(1, (int)($it['qty'] ?? $it['quantity'] ?? 1));
+            $pr = parsePriceToFloat($it['price'] ?? 0);
+            $itemsSubtotalPix += ($pr * $qty);
+        }
+    }
+    $shippingPriceNumPix = isset($shipping['effectivePrice']) ? (float)$shipping['effectivePrice'] : (isset($shipping['price']) ? (float)$shipping['price'] : 0.0);
+    if ($itemsSubtotalPix <= 0) {
+        $itemsSubtotalPix = max(0, $totalAmount - $shippingPriceNumPix);
+    }
+    $formattedSubtotalPix = 'R$ ' . number_format($itemsSubtotalPix, 2, ',', '.');
+    $formattedShippingPix = $shippingPriceNumPix > 0 ? ('R$ ' . number_format($shippingPriceNumPix, 2, ',', '.')) : 'Grátis';
+    $shipNamePix = $shipping['name'] ?? 'Frete Padrão';
+
     // Registra pedido
     $orderRecord = [
         'id' => 'ord_' . time() . '_' . substr(md5($orderCode), 0, 5),
         'code' => $displayCode,
         'status' => 'novo',
         'value' => $formattedTotal,
+        'baseValue' => $formattedTotal,
+        'subtotal' => $formattedSubtotalPix,
+        'subtotalNum' => $itemsSubtotalPix,
+        'shippingCost' => $formattedShippingPix,
+        'shippingNum' => $shippingPriceNumPix,
+        'interestAmount' => 0.0,
+        'formattedInterest' => 'R$ 0,00',
+        'totalPaidAmount' => $totalAmount,
+        'formattedTotalPaid' => $formattedTotal,
+        'installments' => 1,
+        'installmentAmount' => $totalAmount,
+        'formattedInstallment' => $formattedTotal,
+        'breakdown' => [
+            'subtotal' => $formattedSubtotalPix,
+            'subtotalNum' => $itemsSubtotalPix,
+            'shipping' => $formattedShippingPix,
+            'shippingNum' => $shippingPriceNumPix,
+            'shippingName' => $shipNamePix,
+            'interest' => 'R$ 0,00',
+            'interestNum' => 0.0,
+            'total' => $formattedTotal,
+            'totalNum' => $totalAmount,
+            'installments' => 1,
+            'installmentAmount' => $formattedTotal,
+            'paymentMethod' => 'pix'
+        ],
         'clientName' => $customer['name'] ?? '',
         'client' => !empty($customer['name']) ? $customer['name'] : 'Cliente do site',
         'phone' => $customer['phone'] ?? '',
@@ -864,6 +907,24 @@ if ($action === 'process_pix') {
         'qrCodeBase64' => $qrCodeBase64,
         'ticketUrl' => $ticketUrl,
         'total' => $formattedTotal,
+        'subtotal' => $formattedSubtotalPix,
+        'shipping' => $formattedShippingPix,
+        'shippingName' => $shipNamePix,
+        'interest' => 'R$ 0,00',
+        'interestNum' => 0.0,
+        'installments' => 1,
+        'installmentAmount' => $formattedTotal,
+        'totalPaid' => $formattedTotal,
+        'breakdown' => [
+            'subtotal' => $formattedSubtotalPix,
+            'shipping' => $formattedShippingPix,
+            'shippingName' => $shipNamePix,
+            'interest' => 'R$ 0,00',
+            'total' => $formattedTotal,
+            'installments' => 1,
+            'installmentAmount' => $formattedTotal,
+            'paymentMethod' => 'pix'
+        ],
         'expiresAt' => $payData['date_of_expiration'] ?? null
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
@@ -965,12 +1026,69 @@ if ($action === 'process_card') {
     ];
     $userMsg = $statusMessages[$statusDetail] ?? ($isApproved ? 'Pagamento aprovado!' : 'Pagamento não concluído. Verifique os dados ou tente outro cartão.');
 
+    // Extrai valores reais da transação do Mercado Pago com juros de parcelamento
+    $baseAmount = (float)($payData['transaction_amount'] ?? $cardTotalAmount);
+    $totalPaidAmount = isset($payData['transaction_details']['total_paid_amount'])
+        ? (float)$payData['transaction_details']['total_paid_amount']
+        : $baseAmount;
+    $installmentAmount = isset($payData['transaction_details']['installment_amount'])
+        ? (float)$payData['transaction_details']['installment_amount']
+        : ($totalPaidAmount / max(1, $installments));
+    $interestAmount = max(0, round($totalPaidAmount - $baseAmount, 2));
+
+    // Subtotal dos itens
+    $itemsSubtotal = 0.0;
+    if (!empty($items) && is_array($items)) {
+        foreach ($items as $it) {
+            $qty = max(1, (int)($it['qty'] ?? $it['quantity'] ?? 1));
+            $pr = parsePriceToFloat($it['price'] ?? 0);
+            $itemsSubtotal += ($pr * $qty);
+        }
+    }
+    $shippingPriceNum = isset($shipping['effectivePrice']) ? (float)$shipping['effectivePrice'] : (isset($shipping['price']) ? (float)$shipping['price'] : 0.0);
+    if ($itemsSubtotal <= 0) {
+        $itemsSubtotal = max(0, $baseAmount - $shippingPriceNum);
+    }
+
+    $formattedSubtotal = 'R$ ' . number_format($itemsSubtotal, 2, ',', '.');
+    $formattedShipping = $shippingPriceNum > 0 ? ('R$ ' . number_format($shippingPriceNum, 2, ',', '.')) : 'Grátis';
+    $formattedInterest = 'R$ ' . number_format($interestAmount, 2, ',', '.');
+    $formattedTotalPaid = 'R$ ' . number_format($totalPaidAmount, 2, ',', '.');
+    $formattedInstallment = 'R$ ' . number_format($installmentAmount, 2, ',', '.');
+    $shipName = $shipping['name'] ?? 'Frete Padrão';
+
     // Registra pedido
     $orderRecord = [
         'id' => 'ord_' . time() . '_' . substr(md5($orderCode), 0, 5),
         'code' => $displayCode,
         'status' => $isApproved ? 'pago' : 'novo',
-        'value' => $cardFormattedTotal,
+        'value' => $formattedTotalPaid, // Valor total pago pelo cliente (com juros se parcelado)
+        'baseValue' => $cardFormattedTotal,
+        'subtotal' => $formattedSubtotal,
+        'subtotalNum' => $itemsSubtotal,
+        'shippingCost' => $formattedShipping,
+        'shippingNum' => $shippingPriceNum,
+        'interestAmount' => $interestAmount,
+        'formattedInterest' => $formattedInterest,
+        'totalPaidAmount' => $totalPaidAmount,
+        'formattedTotalPaid' => $formattedTotalPaid,
+        'installments' => $installments,
+        'installmentAmount' => $installmentAmount,
+        'formattedInstallment' => $formattedInstallment,
+        'breakdown' => [
+            'subtotal' => $formattedSubtotal,
+            'subtotalNum' => $itemsSubtotal,
+            'shipping' => $formattedShipping,
+            'shippingNum' => $shippingPriceNum,
+            'shippingName' => $shipName,
+            'interest' => $formattedInterest,
+            'interestNum' => $interestAmount,
+            'total' => $formattedTotalPaid,
+            'totalNum' => $totalPaidAmount,
+            'installments' => $installments,
+            'installmentAmount' => $formattedInstallment,
+            'paymentMethod' => 'credit_card'
+        ],
         'clientName' => $customer['name'] ?? '',
         'client' => !empty($customer['name']) ? $customer['name'] : 'Cliente do site',
         'phone' => $customer['phone'] ?? '',
@@ -984,7 +1102,6 @@ if ($action === 'process_card') {
         'paymentStatus' => $status,
         'statusDetail' => $statusDetail,
         'mercadopagoPaymentId' => $paymentId,
-        'installments' => $installments,
         'paidAt' => $isApproved ? ($payData['date_approved'] ?? date('c')) : null,
         'clientIp' => $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '',
         'userAgent' => $_SERVER['HTTP_USER_AGENT'] ?? '',
@@ -1021,7 +1138,25 @@ if ($action === 'process_card') {
         'paymentId' => $paymentId,
         'orderCode' => $orderCode,
         'displayCode' => $displayCode,
-        'total' => $cardFormattedTotal
+        'total' => $formattedTotalPaid,
+        'subtotal' => $formattedSubtotal,
+        'shipping' => $formattedShipping,
+        'shippingName' => $shipName,
+        'interest' => $formattedInterest,
+        'interestNum' => $interestAmount,
+        'installments' => $installments,
+        'installmentAmount' => $formattedInstallment,
+        'totalPaid' => $formattedTotalPaid,
+        'breakdown' => [
+            'subtotal' => $formattedSubtotal,
+            'shipping' => $formattedShipping,
+            'shippingName' => $shipName,
+            'interest' => $formattedInterest,
+            'total' => $formattedTotalPaid,
+            'installments' => $installments,
+            'installmentAmount' => $formattedInstallment,
+            'paymentMethod' => 'credit_card'
+        ]
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
 }
