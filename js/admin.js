@@ -2683,10 +2683,14 @@
           <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${dt.date}</div>
         </td>
         <td>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:nowrap;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:nowrap;">
             <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); editOrder('${o.id}')" title="Ver / Editar Detalhes" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               <span>Ver</span>
+            </button>
+            <button class="btn ${isOrderPaidOrConfirmed(o) ? 'btn-primary' : 'btn-secondary'} btn-sm" onclick="event.stopPropagation(); openShippingLabelModal('${escHtml(o.id)}')" title="Gerar Etiqueta da Caixa para Envio" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; ${isOrderPaidOrConfirmed(o) ? 'background:#0f172a; color:#fff;' : ''}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Etiqueta</span>
             </button>
             <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDeleteOrder('${o.id}')" title="Excluir" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
@@ -3207,11 +3211,22 @@
 
     // ── MODO VISUALIZAÇÃO DETALHADA E COMPLETA DO PEDIDO ──
     const code = orderData.code || ('#NTE-' + String(orderData.id).slice(-4).toUpperCase());
+    const isPaid = isOrderPaidOrConfirmed(orderData);
     if (title) title.textContent = `Detalhes do Pedido ${code}`;
     if (footer) {
       footer.innerHTML = `
-        <button type="button" class="btn btn-secondary" onclick="closeOrderModal()">Fechar</button>
-        <button type="button" class="btn btn-primary" onclick="saveOrder()">Salvar Alterações</button>
+        <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:10px; flex-wrap:wrap;">
+          <div>
+            <button type="button" class="btn ${isPaid ? 'btn-primary' : 'btn-secondary'}" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; ${isPaid ? 'background:#0f172a; color:#fff;' : ''}">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <span>Gerar Etiqueta da Caixa</span>
+            </button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn btn-secondary" onclick="closeOrderModal()">Fechar</button>
+            <button type="button" class="btn btn-primary" onclick="saveOrder()">Salvar Alterações</button>
+          </div>
+        </div>
       `;
     }
 
@@ -3287,7 +3302,6 @@
     else if (payMethodRaw.includes('apple')) payMethodName = 'Apple Pay';
     else if (isWpp || payMethodRaw.includes('whatsapp')) payMethodName = 'WhatsApp Comercial';
 
-    const isPaid = isOrderPaidOrConfirmed(orderData);
     const gwInfo = getGatewayStatusInfo(orderData);
     const mpPaymentId = orderData.mercadoPagoPaymentId || orderData.paymentId || (orderData.raw_data && orderData.raw_data.mercadoPagoPaymentId) || '';
 
@@ -3342,6 +3356,10 @@
           <span class="badge" style="font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; display:inline-flex; align-items:center; gap:5px; color:${gwInfo.color}; background:${gwInfo.color}15; border:1px solid ${gwInfo.color}35;">
             ${escHtml(gwInfo.label)}
           </span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="font-size:11px; font-weight:700; padding:4px 10px; display:inline-flex; align-items:center; gap:5px; background:#0f172a; color:#fff; border:none;" title="Gerar etiqueta para colar na caixa">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+            <span>Gerar Etiqueta</span>
+          </button>
           <a href="/order/${encodeURIComponent(code.replace('#',''))}" target="_blank" class="btn btn-secondary btn-sm" style="font-size:11px; padding:4px 10px; display:inline-flex; align-items:center; gap:4px; text-decoration:none;">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
             Ver no Site
@@ -3744,6 +3762,750 @@
         alert('Erro ao excluir: ' + e.message);
       }
     });
+  };
+
+  // ══════════════════════════════════════════
+  //  MÓDULO: GERADOR DE ETIQUETA DE ENVIO / CAIXA
+  // ══════════════════════════════════════════
+  let currentShippingLabelOrder = null;
+
+  const SHIPPING_LABEL_FORMATS = {
+    termica_100x150: {
+      id: 'termica_100x150',
+      name: 'Térmica 100 x 150 mm (10x15 cm) - Padrão Correios / Transportadoras',
+      widthMm: 100,
+      heightMm: 150,
+      widthDisplay: '100 mm',
+      widthCm: '(10,0 cm)',
+      heightDisplay: '150 mm',
+      heightCm: '(15,0 cm)',
+      paperDesc: 'Papel térmico adesivo direto (Zebra, Elgin, Argox, Knup, etc.). Padrão oficial de transportadoras e Correios. Pronto para destacar e colar na caixa.',
+      badge: 'Formato Oficial 10x15 cm (Térmica)',
+      cssPageSize: '100mm 150mm',
+      cssPageMargin: '0',
+      previewWidthPx: 380,
+      previewHeightPx: 570
+    },
+    termica_100x100: {
+      id: 'termica_100x100',
+      name: 'Térmica 100 x 100 mm (10x10 cm) - Quadrada Compacta',
+      widthMm: 100,
+      heightMm: 100,
+      widthDisplay: '100 mm',
+      widthCm: '(10,0 cm)',
+      heightDisplay: '100 mm',
+      heightCm: '(10,0 cm)',
+      paperDesc: 'Papel térmico adesivo quadrado. Ideal para caixas menores de acessórios, vestuário e calçados compactos.',
+      badge: 'Formato Quadrado 10x10 cm',
+      cssPageSize: '100mm 100mm',
+      cssPageMargin: '0',
+      previewWidthPx: 380,
+      previewHeightPx: 380
+    },
+    a4_padrao: {
+      id: 'a4_padrao',
+      name: 'Papel A4 (210 x 297 mm) - 1 Etiqueta com Linha de Corte',
+      widthMm: 210,
+      heightMm: 297,
+      widthDisplay: '210 mm',
+      widthCm: '(21,0 cm - Folha A4)',
+      heightDisplay: '297 mm',
+      heightCm: '(29,7 cm - Folha A4)',
+      paperDesc: 'Folha Sulfite A4 Comum (Impressoras Laser ou Jato de Tinta). Imprime a etiqueta de 100x150 mm com guias pontilhadas de recorte para colar na caixa e canhoto de expedição.',
+      badge: 'Papel Sulfite A4 (Com Linha de Corte)',
+      cssPageSize: 'A4 portrait',
+      cssPageMargin: '8mm',
+      previewWidthPx: 420,
+      previewHeightPx: 594
+    },
+    a4_dupla: {
+      id: 'a4_dupla',
+      name: 'Papel A4 (210 x 297 mm) - 2 Etiquetas por Folha (A6)',
+      widthMm: 105,
+      heightMm: 148,
+      widthDisplay: '105 mm',
+      widthCm: '(10,5 cm por etiqueta)',
+      heightDisplay: '148 mm',
+      heightCm: '(14,8 cm por etiqueta)',
+      paperDesc: 'Folha Sulfite A4 dividida em 2 etiquetas no formato A6 (105x148 mm). Ideal para economia de papel em impressoras convencionais.',
+      badge: 'Papel Sulfite A4 (2 Etiquetas / A6)',
+      cssPageSize: 'A4 portrait',
+      cssPageMargin: '5mm',
+      previewWidthPx: 420,
+      previewHeightPx: 594
+    },
+    termica_80mm: {
+      id: 'termica_80mm',
+      name: 'Térmica Bobina 80 mm (80 x 130 mm)',
+      widthMm: 80,
+      heightMm: 130,
+      widthDisplay: '80 mm',
+      widthCm: '(8,0 cm)',
+      heightDisplay: '130 mm',
+      heightCm: '(13,0 cm)',
+      paperDesc: 'Bobina térmica contínua de 80 mm (impressoras não fiscais / mini térmicas de balcão). Layout vertical compacto e contínuo.',
+      badge: 'Bobina Térmica 80 mm',
+      cssPageSize: '80mm 130mm',
+      cssPageMargin: '0',
+      previewWidthPx: 320,
+      previewHeightPx: 520
+    }
+  };
+
+  const CODE128_PATTERNS = [
+    "212222","222122","222221","121223","121322","131222","122213","122312","132212","221213",
+    "221312","231212","112232","122132","122231","113222","123122","123221","223211","221132",
+    "221231","213212","223112","312131","311222","321122","321221","312212","322112","322211",
+    "212123","212321","232121","111323","131123","131321","112313","132113","132311","211313",
+    "231113","231311","112133","112331","132131","113123","113321","133121","313121","211331",
+    "231131","213113","213311","213131","311123","311321","331121","312113","312311","332111",
+    "314111","221411","431111","111224","111422","121124","121421","141122","141221","112214",
+    "112412","122114","122411","142112","142211","241211","221114","413111","241112","134111",
+    "111242","121142","121241","114212","124112","124211","411212","421112","421211","212141",
+    "214121","412121","111143","111341","131141","114113","114311","411113","411311","113141",
+    "114131","311141","411131","211412","211214","211232","2331112"
+  ];
+
+  function generateCode128Svg(rawText, height = 44) {
+    const text = String(rawText || 'NTE-0000').trim().toUpperCase().replace('#', '');
+    let values = [104];
+    let checkSum = 104;
+    for (let i = 0; i < text.length; i++) {
+      let val = text.charCodeAt(i) - 32;
+      if (val < 0 || val > 95) val = 0;
+      values.push(val);
+      checkSum += val * (i + 1);
+    }
+    values.push(checkSum % 103);
+    values.push(106);
+    let bars = "";
+    for (let v of values) {
+      let p = CODE128_PATTERNS[v] || CODE128_PATTERNS[0];
+      for (let j = 0; j < p.length; j++) {
+        let width = parseInt(p[j], 10);
+        bars += (j % 2 === 0 ? "1" : "0").repeat(width);
+      }
+    }
+    let totalWidth = bars.length * 2;
+    let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalWidth} ${height}" style="width:100%; max-width:${totalWidth}px; height:${height}px; display:block; margin:0 auto;" preserveAspectRatio="none">`;
+    svg += `<rect width="${totalWidth}" height="${height}" fill="#ffffff"/>`;
+    let inBar = false;
+    let barStart = 0;
+    for (let i = 0; i <= bars.length; i++) {
+      let bit = bars[i];
+      if (bit === '1') {
+        if (!inBar) {
+          inBar = true;
+          barStart = i;
+        }
+      } else {
+        if (inBar) {
+          inBar = false;
+          let w = (i - barStart) * 2;
+          svg += `<rect x="${barStart * 2}" y="0" width="${w}" height="${height}" fill="#000000"/>`;
+        }
+      }
+    }
+    svg += `</svg>`;
+    return svg;
+  }
+
+  const DEFAULT_LABEL_SENDER = {
+    name: 'NT Eleganz',
+    razao: 'NT Eleganz Comércio de Vestuário Ltda',
+    cnpj: '69.640.668/0001-08',
+    address: 'Rua Oscar Freire, 900 - Cerqueira César',
+    city: 'São Paulo - SP',
+    cep: '01426-000',
+    phone: '(11) 99999-9999'
+  };
+
+  function getLabelSenderConfig() {
+    try {
+      const stored = localStorage.getItem('nte_shipping_sender_config');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_LABEL_SENDER, ...parsed };
+        }
+      }
+    } catch (_) {}
+    return { ...DEFAULT_LABEL_SENDER };
+  }
+
+  window.saveLabelSenderConfig = function () {
+    const cfg = {
+      name: document.getElementById('lbl-rem-name')?.value?.trim() || DEFAULT_LABEL_SENDER.name,
+      razao: document.getElementById('lbl-rem-name')?.value?.trim() || DEFAULT_LABEL_SENDER.razao,
+      cnpj: document.getElementById('lbl-rem-cnpj')?.value?.trim() || DEFAULT_LABEL_SENDER.cnpj,
+      address: document.getElementById('lbl-rem-address')?.value?.trim() || DEFAULT_LABEL_SENDER.address,
+      city: document.getElementById('lbl-rem-city')?.value?.trim() || DEFAULT_LABEL_SENDER.city,
+      cep: document.getElementById('lbl-rem-cep')?.value?.trim() || DEFAULT_LABEL_SENDER.cep,
+      phone: document.getElementById('lbl-rem-phone')?.value?.trim() || DEFAULT_LABEL_SENDER.phone
+    };
+    try {
+      localStorage.setItem('nte_shipping_sender_config', JSON.stringify(cfg));
+      showToast('check', 'Remetente salvo', 'Dados padrão da loja atualizados para as próximas etiquetas');
+    } catch (e) {
+      console.warn('Falha ao salvar remetente:', e);
+    }
+    updateShippingLabelPreview();
+  };
+
+  window.toggleLabelSection = function (sec) {
+    const pnl = document.getElementById(sec === 'destinatario' ? 'lbl-dest-panel' : 'lbl-rem-panel');
+    const arr = document.getElementById(sec === 'destinatario' ? 'lbl-dest-arrow' : 'lbl-rem-arrow');
+    if (!pnl) return;
+    const isHidden = pnl.style.display === 'none' || !pnl.style.display;
+    pnl.style.display = isHidden ? 'block' : 'none';
+    if (arr) arr.textContent = isHidden ? '▲' : '▼';
+  };
+
+  window.lookupLabelCep = async function (rawCep) {
+    const clean = String(rawCep || '').replace(/\D/g, '');
+    if (clean.length !== 8) return;
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${clean}/json/`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data.erro) {
+        const streetInput = document.getElementById('lbl-dest-street');
+        const neighInput = document.getElementById('lbl-dest-neigh');
+        const cityInput = document.getElementById('lbl-dest-city');
+        const stateInput = document.getElementById('lbl-dest-state');
+
+        if (streetInput && data.logradouro) streetInput.value = data.logradouro;
+        if (neighInput && data.bairro) neighInput.value = data.bairro;
+        if (cityInput && data.localidade) cityInput.value = data.localidade;
+        if (stateInput && data.uf) stateInput.value = data.uf;
+
+        updateShippingLabelPreview();
+        showToast('check', 'Endereço localizado', `${data.localidade || ''} / ${data.uf || ''}`);
+      }
+    } catch (_) {}
+  };
+
+  window.openShippingLabelModal = function (orderId) {
+    const modal = document.getElementById('shipping-label-modal');
+    if (!modal) return;
+
+    let order = null;
+    if (orderId) {
+      order = allOrders.find(o => String(o.id) === String(orderId) || String(o.code) === String(orderId));
+    }
+    if (!order && allOrders.length > 0) {
+      order = allOrders[0];
+    }
+    if (!order) {
+      alert('Nenhum pedido encontrado para gerar etiqueta.');
+      return;
+    }
+
+    currentShippingLabelOrder = order;
+
+    // Configura Remetente nos inputs
+    const sender = getLabelSenderConfig();
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val || '';
+    };
+
+    setVal('lbl-rem-name', sender.razao || sender.name);
+    setVal('lbl-rem-cnpj', sender.cnpj);
+    setVal('lbl-rem-address', sender.address);
+    setVal('lbl-rem-city', sender.city);
+    setVal('lbl-rem-cep', sender.cep);
+    setVal('lbl-rem-phone', sender.phone);
+
+    // Configura Destinatário nos inputs
+    const customer = order.customer || (order.raw_data && order.raw_data.customer) || {};
+    const addr = customer.address || order.address || (order.raw_data && (order.raw_data.address || (order.raw_data.customer && order.raw_data.customer.address))) || {};
+
+    const clientName = (order.client && order.client !== 'Cliente do site' && order.client !== 'Cliente')
+      ? order.client
+      : (order.clientName || customer.name || (order.raw_data && order.raw_data.client) || 'Cliente');
+
+    const rawPhone = order.phone || customer.phone || (order.raw_data && order.raw_data.phone) || '';
+    const formattedPhone = formatPhoneBR(rawPhone);
+    const clientCpf = formatCPF(customer.cpf || order.cpf || (order.raw_data && order.raw_data.cpf) || '');
+
+    setVal('lbl-dest-name', clientName);
+    setVal('lbl-dest-cpf', clientCpf !== '—' ? clientCpf : '');
+    setVal('lbl-dest-phone', formattedPhone);
+    setVal('lbl-dest-cep', formatCEP(addr.cep || ''));
+    setVal('lbl-dest-number', addr.number || addr.numero || '');
+    setVal('lbl-dest-street', addr.street || addr.logradouro || addr.rua || '');
+    setVal('lbl-dest-comp', addr.complement || addr.complemento || '');
+    setVal('lbl-dest-neigh', addr.neighborhood || addr.bairro || '');
+    setVal('lbl-dest-city', addr.city || addr.cidade || '');
+    setVal('lbl-dest-state', addr.state || addr.estado || addr.uf || '');
+
+    // Formato padrão térmico 100x150
+    const fmtSelect = document.getElementById('lbl-format-select');
+    if (fmtSelect && !fmtSelect.value) {
+      fmtSelect.value = 'termica_100x150';
+    }
+
+    onShippingLabelFormatChange();
+
+    modal.classList.add('open');
+    modal.classList.add('active');
+  };
+
+  window.closeShippingLabelModal = function () {
+    const modal = document.getElementById('shipping-label-modal');
+    if (modal) {
+      modal.classList.remove('open');
+      modal.classList.remove('active');
+    }
+  };
+
+  window.onShippingLabelFormatChange = function () {
+    const fmtSelect = document.getElementById('lbl-format-select');
+    const formatKey = fmtSelect ? fmtSelect.value : 'termica_100x150';
+    const cfg = SHIPPING_LABEL_FORMATS[formatKey] || SHIPPING_LABEL_FORMATS.termica_100x150;
+
+    const widthEl = document.getElementById('lbl-dim-width');
+    const widthCmEl = document.getElementById('lbl-dim-width-cm');
+    const heightEl = document.getElementById('lbl-dim-height');
+    const heightCmEl = document.getElementById('lbl-dim-height-cm');
+    const descEl = document.getElementById('lbl-dim-paper-desc');
+    const badgeEl = document.getElementById('lbl-preview-badge');
+
+    if (widthEl) widthEl.textContent = cfg.widthDisplay;
+    if (widthCmEl) widthCmEl.textContent = cfg.widthCm;
+    if (heightEl) heightEl.textContent = cfg.heightDisplay;
+    if (heightCmEl) heightCmEl.textContent = cfg.heightCm;
+    if (descEl) descEl.textContent = cfg.paperDesc;
+    if (badgeEl) badgeEl.textContent = cfg.badge;
+
+    updateShippingLabelPreview();
+  };
+
+  function getLabelRecipientFromInputs() {
+    const getV = id => document.getElementById(id)?.value?.trim() || '';
+    return {
+      name: getV('lbl-dest-name') || 'Cliente NT Eleganz',
+      cpf: getV('lbl-dest-cpf'),
+      phone: getV('lbl-dest-phone'),
+      cep: getV('lbl-dest-cep') || '00000-000',
+      number: getV('lbl-dest-number') || 'S/N',
+      street: getV('lbl-dest-street') || 'Endereço não informado',
+      comp: getV('lbl-dest-comp'),
+      neigh: getV('lbl-dest-neigh') || 'Centro',
+      city: getV('lbl-dest-city') || 'São Paulo',
+      state: (getV('lbl-dest-state') || 'SP').toUpperCase()
+    };
+  }
+
+  function getLabelSenderFromInputs() {
+    const getV = id => document.getElementById(id)?.value?.trim() || '';
+    const def = getLabelSenderConfig();
+    return {
+      name: getV('lbl-rem-name') || def.name,
+      razao: getV('lbl-rem-name') || def.razao,
+      cnpj: getV('lbl-rem-cnpj') || def.cnpj,
+      address: getV('lbl-rem-address') || def.address,
+      city: getV('lbl-rem-city') || def.city,
+      cep: getV('lbl-rem-cep') || def.cep,
+      phone: getV('lbl-rem-phone') || def.phone
+    };
+  }
+
+  function extractOrderItemsList(order) {
+    if (!order) return [];
+    let list = [];
+    if (Array.isArray(order.items) && order.items.length > 0) {
+      list = order.items;
+    } else if (typeof order.items === 'string') {
+      try { list = JSON.parse(order.items); } catch (_) {}
+    }
+    if ((!list || !list.length) && order.raw_data && order.raw_data.items) {
+      try {
+        list = Array.isArray(order.raw_data.items) ? order.raw_data.items : JSON.parse(order.raw_data.items);
+      } catch (_) {}
+    }
+    if (!Array.isArray(list)) list = [];
+    if (list.length === 0 && (order.productName || order.productBrand)) {
+      list = [{
+        name: order.productName || 'Peça Exclusiva NT Eleganz',
+        brand: order.productBrand || 'NT Eleganz',
+        size: order.size || '',
+        color: order.color || '',
+        qty: order.quantity || 1
+      }];
+    }
+    return list;
+  }
+
+  function buildBoxLabelCardHtml(order, recipient, sender, options, isCompact = false) {
+    const code = order.code || ('#NTE-' + String(order.id).slice(-4).toUpperCase());
+    const cleanCode = code.replace('#', '').trim();
+    const itemsList = extractOrderItemsList(order);
+    const totalQty = itemsList.reduce((acc, it) => acc + (parseInt(it.qty || 1, 10) || 1), 0);
+
+    const shipping = order.shipping || (order.raw_data && order.raw_data.shipping) || {};
+    const shipName = (shipping.name || shipping.title || 'SEDEX EXPRESS').toUpperCase();
+    const dt = formatExactDateTime(order.createdAt || order.created_at || (order.raw_data && order.raw_data.createdAt));
+
+    const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, isCompact ? 34 : 44) : '';
+    const trackingUrl = `https://nteleganz.com.br/pedido/?code=${encodeURIComponent(cleanCode)}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(trackingUrl)}`;
+
+    return `
+      <div class="shipping-label-card" style="width:100%; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:12px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:left; line-height:1.25;">
+        
+        <!-- CABEÇALHO DA ETIQUETA: LOGO, NOME, CNPJ E DADOS DO PACOTE -->
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:8px; gap:8px;">
+          <div style="flex:1; min-width:0;">
+            ${options.logo ? `
+              <div style="margin-bottom:4px;">
+                <img src="../assets/images/logo-nt-eleganz.png" alt="NT Eleganz" style="height:${isCompact ? '24px' : '28px'}; width:auto; max-width:140px; object-fit:contain; filter:grayscale(100%) contrast(160%);" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+                <span style="display:none; font-family:Georgia, serif; font-size:15px; font-weight:800; letter-spacing:0.08em;">NT ELEGANZ</span>
+              </div>
+            ` : ''}
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em;">${escHtml(sender.razao || sender.name)}</div>
+            <div style="font-size:9.5px; color:#222; font-family:monospace;">CNPJ: ${escHtml(sender.cnpj)}</div>
+          </div>
+          <div style="text-align:right; flex-shrink:0;">
+            <div style="display:inline-block; border:1.5px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:${isCompact ? '13px' : '15px'}; padding:3px 8px; border-radius:3px;">
+              ${escHtml(code)}
+            </div>
+            <div style="font-size:9.5px; font-weight:700; text-transform:uppercase; margin-top:3px; letter-spacing:0.03em;">
+              MODALIDADE: ${escHtml(shipName)}
+            </div>
+            <div style="font-size:9px; color:#444; margin-top:1px;">
+              Data: ${escHtml(dt.date || 'Hoje')}
+            </div>
+          </div>
+        </div>
+
+        <!-- CÓDIGO DE BARRAS LINEAR (CODE 128) -->
+        ${options.barcode ? `
+          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:8px;">
+            ${barcodeSvg}
+            <div style="font-family:monospace; font-size:11px; font-weight:800; letter-spacing:2px; margin-top:2px;">
+              * ${escHtml(cleanCode)} *
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- BLOCO DESTINATÁRIO (PARA ONDE VAI A CAIXA) -->
+        <div style="border:1.5px solid #000; border-radius:4px; padding:8px 10px; margin-bottom:8px; background:#fff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:6px;">
+            <div style="font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; background:#000; color:#fff; padding:1px 6px; display:inline-block; border-radius:2px;">
+              DESTINATÁRIO
+            </div>
+            ${recipient.phone ? `<span style="font-size:10px; font-weight:700;">Tel: ${escHtml(recipient.phone)}</span>` : ''}
+          </div>
+
+          <div style="font-size:${isCompact ? '12px' : '13.5px'}; font-weight:800; text-transform:uppercase; color:#000; margin-bottom:3px;">
+            ${escHtml(recipient.name)}
+          </div>
+          ${recipient.cpf ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-bottom:4px;">CPF: ${escHtml(recipient.cpf)}</div>` : ''}
+          
+          <div style="font-size:11.5px; color:#000; margin-bottom:2px;">
+            <strong>${escHtml(recipient.street)}</strong>, nº <strong>${escHtml(recipient.number)}</strong>
+            ${recipient.comp ? `<span style="color:#333;">(${escHtml(recipient.comp)})</span>` : ''}
+          </div>
+          <div style="font-size:11px; color:#222; margin-bottom:6px;">
+            Bairro: <strong>${escHtml(recipient.neigh)}</strong> — ${escHtml(recipient.city)} / ${escHtml(recipient.state)}
+          </div>
+
+          <!-- CEP EM DESTAQUE COM MOLDURA GROSSA -->
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:4px;">
+            <div style="border:2px solid #000; background:#f4f4f5; padding:3px 10px; border-radius:3px; display:inline-block;">
+              <span style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; display:block; line-height:1;">CEP DE ENTREGA</span>
+              <strong style="font-family:monospace; font-size:${isCompact ? '14px' : '16px'}; font-weight:900; letter-spacing:0.05em;">${escHtml(recipient.cep)}</strong>
+            </div>
+            <div style="font-size:9.5px; text-transform:uppercase; font-weight:700; color:#333;">
+              Pacote de Envio / Caixa Lacrada
+            </div>
+          </div>
+        </div>
+
+        <!-- DECLARAÇÃO DE CONTEÚDO (PRODUTOS COMPRADOS NA CAIXA) -->
+        ${options.items ? `
+          <div style="border:1.5px solid #000; border-radius:4px; padding:6px 8px; margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:4px;">
+              <span style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em;">
+                Declaração de Conteúdo da Caixa (${itemsList.length} ${itemsList.length === 1 ? 'item' : 'itens'})
+              </span>
+              <span style="font-size:9.5px; font-weight:700;">Volumes: ${totalQty} un.</span>
+            </div>
+            <table style="width:100%; border-collapse:collapse; font-size:10px;">
+              <thead>
+                <tr style="border-bottom:1px solid #ccc; text-transform:uppercase; font-size:8.5px; color:#555;">
+                  <th style="text-align:left; padding:2px 0;">Item / Descrição da Peça</th>
+                  <th style="text-align:center; padding:2px 4px; width:70px;">Tam / Cor</th>
+                  <th style="text-align:right; padding:2px 0; width:35px;">Qtd</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsList.slice(0, isCompact ? 3 : 6).map(it => `
+                  <tr style="border-bottom:1px dashed #eee;">
+                    <td style="padding:3px 0; font-weight:600;">
+                      ${it.brand ? `<span style="font-size:8.5px; text-transform:uppercase; color:#444;">${escHtml(it.brand)} </span>` : ''}
+                      ${escHtml(it.name || 'Produto')}
+                    </td>
+                    <td style="text-align:center; padding:3px 4px; font-size:9.5px; white-space:nowrap;">
+                      ${it.size ? `Tam: <strong>${escHtml(it.size)}</strong>` : ''}
+                      ${it.color ? ` | ${escHtml(it.color)}` : ''}
+                    </td>
+                    <td style="text-align:right; padding:3px 0; font-weight:800; font-family:monospace;">
+                      ${escHtml(String(it.qty || 1))}x
+                    </td>
+                  </tr>
+                `).join('')}
+                ${itemsList.length > (isCompact ? 3 : 6) ? `
+                  <tr>
+                    <td colspan="3" style="font-size:9px; color:#555; text-align:center; padding:2px 0;">
+                      + ${itemsList.length - (isCompact ? 3 : 6)} outros itens inclusos no volume
+                    </td>
+                  </tr>
+                ` : ''}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
+
+        <!-- RODAPÉ: REMETENTE & QR CODE DE RASTREAMENTO -->
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:8px; border-top:1.5px solid #000; padding-top:6px;">
+          <div style="font-size:9.5px; color:#111; flex:1; min-width:0; line-height:1.3;">
+            <div style="font-size:9px; font-weight:900; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:1px;">
+              REMETENTE:
+            </div>
+            <strong style="text-transform:uppercase;">${escHtml(sender.razao || sender.name)}</strong><br>
+            ${escHtml(sender.address)}<br>
+            ${escHtml(sender.city)} — CEP: ${escHtml(sender.cep)}<br>
+            ${sender.phone ? `WhatsApp / SAC: ${escHtml(sender.phone)}` : ''}
+          </div>
+
+          ${options.qrcode ? `
+            <div style="text-align:center; flex-shrink:0;">
+              <img src="${qrUrl}" alt="QR Rastreamento" style="width:${isCompact ? '46px' : '56px'}; height:${isCompact ? '46px' : '56px'}; display:block; margin:0 auto; border:1px solid #000;" onerror="this.style.display='none';">
+              <div style="font-size:7.5px; font-weight:800; text-transform:uppercase; margin-top:2px; letter-spacing:0.02em;">
+                Rastrear Pedido
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+      </div>
+    `;
+  }
+
+  window.updateShippingLabelPreview = function () {
+    const canvas = document.getElementById('shipping-label-canvas');
+    if (!canvas || !currentShippingLabelOrder) return;
+
+    const fmtSelect = document.getElementById('lbl-format-select');
+    const formatKey = fmtSelect ? fmtSelect.value : 'termica_100x150';
+    const format = SHIPPING_LABEL_FORMATS[formatKey] || SHIPPING_LABEL_FORMATS.termica_100x150;
+
+    const options = {
+      items: Boolean(document.getElementById('lbl-opt-items')?.checked),
+      barcode: Boolean(document.getElementById('lbl-opt-barcode')?.checked),
+      qrcode: Boolean(document.getElementById('lbl-opt-qrcode')?.checked),
+      logo: Boolean(document.getElementById('lbl-opt-logo')?.checked)
+    };
+
+    const recipient = getLabelRecipientFromInputs();
+    const sender = getLabelSenderFromInputs();
+
+    if (formatKey === 'a4_padrao') {
+      // Formato A4: 1 Etiqueta com Linha de Corte e Canhoto da Expedição
+      canvas.style.width = '420px';
+      canvas.style.minHeight = '594px';
+      canvas.style.padding = '18px';
+
+      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, false);
+      const code = currentShippingLabelOrder.code || ('#NTE-' + String(currentShippingLabelOrder.id).slice(-4).toUpperCase());
+
+      canvas.innerHTML = `
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
+          
+          <!-- ETIQUETA DA CAIXA (PARTE SUPERIOR) -->
+          <div>
+            ${labelCardHtml}
+          </div>
+
+          <!-- GUIA PONTILHADA DE CORTE -->
+          <div style="margin:16px 0; text-align:center; position:relative;">
+            <div style="border-top:2px dashed #64748b; width:100%; position:absolute; top:50%; left:0;"></div>
+            <span style="position:relative; background:#fff; padding:2px 10px; font-size:10px; color:#475569; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; border:1px solid #cbd5e1; border-radius:4px;">
+              Linha de Corte — Recortar e colar na caixa do produto
+            </span>
+          </div>
+
+          <!-- COMPROVANTE DE EXPEDIÇÃO / CANHOTO DA LOJA (PARTE INFERIOR) -->
+          <div style="border:1.5px solid #000; border-radius:4px; padding:10px 12px; background:#fafafa; font-size:10.5px; line-height:1.35;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:6px;">
+              <strong style="text-transform:uppercase; font-size:11px;">Comprovante de Expedição / Canhoto da Loja</strong>
+              <span style="font-family:monospace; font-weight:800; font-size:12px;">${escHtml(code)}</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+              <div>
+                <strong>Cliente:</strong> ${escHtml(recipient.name)}<br>
+                <strong>Destino:</strong> ${escHtml(recipient.city)} / ${escHtml(recipient.state)} - CEP: ${escHtml(recipient.cep)}
+              </div>
+              <div style="text-align:right;">
+                <strong>Valor:</strong> ${escHtml(currentShippingLabelOrder.formattedTotalPaid || currentShippingLabelOrder.value || '—')}<br>
+                <strong>Frete:</strong> ${escHtml((currentShippingLabelOrder.shipping && currentShippingLabelOrder.shipping.name) || 'Padrão')}
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:14px; padding-top:10px; border-top:1px dashed #ccc; font-size:9.5px; color:#333;">
+              <div>
+                Assinatura Expedição: __________________________<br>
+                Data do Despacho: _____/_____/_________
+              </div>
+              <div>
+                Assinatura Recebedor: __________________________<br>
+                Doc / RG: ____________________________________
+              </div>
+            </div>
+          </div>
+
+        </div>
+      `;
+    } else if (formatKey === 'a4_dupla') {
+      // 2 Etiquetas por Folha (A6)
+      canvas.style.width = '420px';
+      canvas.style.minHeight = '594px';
+      canvas.style.padding = '14px';
+
+      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+
+      canvas.innerHTML = `
+        <div style="width:100%; height:100%; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
+          <div>
+            <div style="font-size:9px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:600;">1ª Via — Colar na Caixa</div>
+            ${labelCardHtml}
+          </div>
+          <div style="margin:12px 0; text-align:center; position:relative;">
+            <div style="border-top:2px dashed #94a3b8; width:100%; position:absolute; top:50%; left:0;"></div>
+            <span style="position:relative; background:#fff; padding:1px 8px; font-size:9px; color:#64748b; font-weight:700; text-transform:uppercase;">
+              Divisão de Página A4 (2 Etiquetas / A6)
+            </span>
+          </div>
+          <div>
+            <div style="font-size:9px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:600;">2ª Via — Controle de Expedição</div>
+            ${labelCardHtml}
+          </div>
+        </div>
+      `;
+    } else if (formatKey === 'termica_100x100') {
+      // Quadrada Compacta 100x100mm
+      canvas.style.width = '380px';
+      canvas.style.minHeight = '380px';
+      canvas.style.padding = '8px';
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+    } else if (formatKey === 'termica_80mm') {
+      // Bobina 80mm
+      canvas.style.width = '320px';
+      canvas.style.minHeight = '480px';
+      canvas.style.padding = '6px';
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+    } else {
+      // Padrão Térmica 100 x 150 mm (10x15 cm)
+      canvas.style.width = '380px';
+      canvas.style.minHeight = '570px';
+      canvas.style.padding = '8px';
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, false);
+    }
+  };
+
+  function buildShippingPrintHtml(formatKey) {
+    if (!currentShippingLabelOrder) return '';
+    const canvas = document.getElementById('shipping-label-canvas');
+    if (!canvas) return '';
+    return canvas.innerHTML;
+  }
+
+  function printShippingLabelDirectly(htmlContent, pageCss) {
+    let printFrame = document.getElementById('nte-shipping-print-frame');
+    if (!printFrame) {
+      printFrame = document.createElement('iframe');
+      printFrame.id = 'nte-shipping-print-frame';
+      printFrame.style.position = 'fixed';
+      printFrame.style.top = '-9999px';
+      printFrame.style.left = '-9999px';
+      printFrame.style.width = '100px';
+      printFrame.style.height = '100px';
+      printFrame.style.border = 'none';
+      document.body.appendChild(printFrame);
+    }
+
+    const frameDoc = printFrame.contentDocument || printFrame.contentWindow.document;
+    frameDoc.open();
+    frameDoc.write(`
+      <!DOCTYPE html>
+      <html lang="pt-BR">
+      <head>
+        <meta charset="UTF-8">
+        <title>Etiqueta de Envio - NT Eleganz</title>
+        <style>
+          ${pageCss}
+          * {
+            box-sizing: border-box !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+          }
+          img {
+            max-width: 100% !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          @media print {
+            body {
+              margin: 0 !important;
+              padding: 0 !important;
+            }
+          }
+        </style>
+      </head>
+      <body>
+        <div style="width:100%; margin:0; padding:0;">
+          ${htmlContent}
+        </div>
+        <script>
+          window.onload = function() {
+            setTimeout(function() {
+              window.focus();
+              window.print();
+            }, 300);
+          };
+        <\/script>
+      </body>
+      </html>
+    `);
+    frameDoc.close();
+  }
+
+  window.printCurrentShippingLabel = function () {
+    if (!currentShippingLabelOrder) {
+      alert('Nenhum pedido selecionado para imprimir etiqueta.');
+      return;
+    }
+    const fmtSelect = document.getElementById('lbl-format-select');
+    const formatKey = fmtSelect ? fmtSelect.value : 'termica_100x150';
+    const format = SHIPPING_LABEL_FORMATS[formatKey] || SHIPPING_LABEL_FORMATS.termica_100x150;
+
+    const printContent = buildShippingPrintHtml(formatKey);
+    const pageCss = `
+      @page {
+        size: ${format.cssPageSize};
+        margin: ${format.cssPageMargin};
+      }
+    `;
+    printShippingLabelDirectly(printContent, pageCss);
   };
 
   // ── WhatsApp Modal (Modelos e Envio) ──

@@ -8,7 +8,7 @@
   <link rel="icon" type="image/webp" href="../assets/images/logonz.webp?v=20260930" />
   <link rel="apple-touch-icon" href="../assets/images/logonz-400.webp" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="../css/admin.css?v=20261116-gateway-status-vip-picker-mobile" />
+  <link rel="stylesheet" href="../css/admin.css?v=20261117-shipping-labels-box" />
 <script src="/js/image-compat.js" defer></script>
 <style>
 .admin-loader{position:fixed;inset:0;background:var(--bg-primary,#080808);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10000;opacity:1;transition:opacity .3s ease,visibility .3s ease;color:var(--text-primary,#f2efe9)}
@@ -2208,10 +2208,243 @@
   </div>
 </div>
 
+<!-- ══════════════════════════════════════════
+     MODAL: GERADOR DE ETIQUETA DE ENVIO / CAIXA
+══════════════════════════════════════════ -->
+<div id="shipping-label-modal" class="modal-overlay" style="z-index: 270;" onclick="if(event.target===this)closeShippingLabelModal()">
+  <div class="modal shipping-label-modal-dialog" style="max-width: 1120px; width: 100%;">
+    <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding:16px 24px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div style="width:36px; height:36px; border-radius:8px; background:rgba(201,168,76,0.15); color:var(--gold,#c9a84c); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 9V2h12v7"/>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+            <rect x="6" y="14" width="12" height="8"/>
+          </svg>
+        </div>
+        <div>
+          <div class="modal-title" style="font-size:16px; font-weight:700; color:var(--text-primary);">Gerador de Etiqueta de Envio (Caixa)</div>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:1px;" id="lbl-modal-subtitle">Pronta para impressão em impressora térmica ou papel A4 para colar na caixa</div>
+        </div>
+      </div>
+      <button class="modal-close" onclick="closeShippingLabelModal()" aria-label="Fechar">×</button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px 24px; overflow-y:auto; background:var(--bg-main, #f8f9fa);">
+      <div class="shipping-label-layout">
+        <!-- Coluna Esquerda: Controles, Dimensões e Configurações -->
+        <div class="shipping-label-controls">
+          <!-- 1. Seletor de Formato -->
+          <div class="form-group" style="margin-bottom:14px;">
+            <label style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-primary); display:block; margin-bottom:6px;">
+              Formato & Tipo de Impressão *
+            </label>
+            <select id="lbl-format-select" class="form-control" onchange="onShippingLabelFormatChange()" style="font-weight:600; font-size:13px; padding:10px 12px; border-color:var(--border);">
+              <option value="termica_100x150" selected>Térmica 100 x 150 mm (Padrão Correios / Transportadoras)</option>
+              <option value="termica_100x100">Térmica 100 x 100 mm (Quadrada Compacta)</option>
+              <option value="a4_padrao">Papel A4 (210 x 297 mm) - 1 Etiqueta com Linha de Corte</option>
+              <option value="a4_dupla">Papel A4 (210 x 297 mm) - 2 Etiquetas por Folha (A6)</option>
+              <option value="termica_80mm">Térmica Bobina 80 mm (80 x 130 mm)</option>
+            </select>
+          </div>
+
+          <!-- 2. Card de Dimensões em Tempo Real -->
+          <div class="lbl-dim-card" style="background:#fff; border:1.5px solid var(--border); border-radius:10px; padding:14px 16px; margin-bottom:16px;">
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--gold,#c9a84c); margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+              Dimensões da Etiqueta Selecionada
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+              <div style="background:var(--bg-hover,#f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--border);">
+                <span style="font-size:10px; text-transform:uppercase; color:var(--text-muted); display:block; font-weight:600;">Largura</span>
+                <strong id="lbl-dim-width" style="font-size:16px; color:var(--text-primary); font-family:monospace; font-weight:800;">100 mm</strong>
+                <span id="lbl-dim-width-cm" style="font-size:11px; color:var(--text-muted); display:block;">(10,0 cm)</span>
+              </div>
+              <div style="background:var(--bg-hover,#f8fafc); padding:10px 12px; border-radius:8px; border:1px solid var(--border);">
+                <span style="font-size:10px; text-transform:uppercase; color:var(--text-muted); display:block; font-weight:600;">Comprimento</span>
+                <strong id="lbl-dim-height" style="font-size:16px; color:var(--text-primary); font-family:monospace; font-weight:800;">150 mm</strong>
+                <span id="lbl-dim-height-cm" style="font-size:11px; color:var(--text-muted); display:block;">(15,0 cm)</span>
+              </div>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.4; display:flex; align-items:flex-start; gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0; margin-top:2px; color:var(--gold,#c9a84c);"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span id="lbl-dim-paper-desc">Papel térmico adesivo direto (Zebra, Elgin, Argox, etc.). Pronto para destacar e colar na caixa.</span>
+            </div>
+          </div>
+
+          <!-- 3. Elementos da Etiqueta -->
+          <div style="background:#fff; border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:16px;">
+            <div style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--text-muted); margin-bottom:8px;">
+              Elementos na Etiqueta
+            </div>
+            <div style="display:grid; grid-template-columns:1fr; gap:6px;">
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="lbl-opt-items" checked onchange="updateShippingLabelPreview()">
+                <span>Declaração de Conteúdo (Itens e Qtd da Caixa)</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="lbl-opt-barcode" checked onchange="updateShippingLabelPreview()">
+                <span>Código de Barras do Pedido (Code 128)</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="lbl-opt-qrcode" checked onchange="updateShippingLabelPreview()">
+                <span>QR Code de Rastreamento do Pedido</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:500; cursor:pointer;">
+                <input type="checkbox" id="lbl-opt-logo" checked onchange="updateShippingLabelPreview()">
+                <span>Logotipo NT Eleganz no Cabeçalho</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 4. Acordeão: Destinatário e Remetente -->
+          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
+            <!-- Destinatário -->
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLabelSection('destinatario')" style="width:100%; justify-content:space-between; font-size:12px; font-weight:600; padding:8px 12px;">
+              <span style="display:inline-flex; align-items:center; gap:6px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                Editar Destinatário (Cliente)
+              </span>
+              <span id="lbl-dest-arrow" style="font-size:10px;">▼</span>
+            </button>
+            <div id="lbl-dest-panel" style="display:none; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12px;">
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Nome Completo</label>
+                <input type="text" id="lbl-dest-name" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">CPF</label>
+                  <input type="text" id="lbl-dest-cpf" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">WhatsApp / Telefone</label>
+                  <input type="text" id="lbl-dest-phone" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">CEP</label>
+                  <input type="text" id="lbl-dest-cep" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()" onblur="lookupLabelCep(this.value)">
+                </div>
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Número</label>
+                  <input type="text" id="lbl-dest-number" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Logradouro (Rua / Avenida)</label>
+                <input type="text" id="lbl-dest-street" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Complemento</label>
+                  <input type="text" id="lbl-dest-comp" class="form-control" style="font-size:12px; padding:6px 8px;" placeholder="Apto, Bloco..." oninput="updateShippingLabelPreview()">
+                </div>
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Bairro</label>
+                  <input type="text" id="lbl-dest-neigh" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+              </div>
+              <div style="display:grid; grid-template-columns:2fr 1fr; gap:6px;">
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Cidade</label>
+                  <input type="text" id="lbl-dest-city" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">UF</label>
+                  <input type="text" id="lbl-dest-state" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+              </div>
+            </div>
+
+            <!-- Remetente -->
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLabelSection('remetente')" style="width:100%; justify-content:space-between; font-size:12px; font-weight:600; padding:8px 12px;">
+              <span style="display:inline-flex; align-items:center; gap:6px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                Configurar Remetente (Loja)
+              </span>
+              <span id="lbl-rem-arrow" style="font-size:10px;">▼</span>
+            </button>
+            <div id="lbl-rem-panel" style="display:none; background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px; font-size:12px;">
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Nome Fantasia / Razão Social</label>
+                <input type="text" id="lbl-rem-name" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">CNPJ da Loja</label>
+                <input type="text" id="lbl-rem-cnpj" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Endereço de Origem</label>
+                <input type="text" id="lbl-rem-address" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Cidade / UF</label>
+                  <input type="text" id="lbl-rem-city" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+                <div>
+                  <label style="font-size:11px; margin-bottom:2px; font-weight:600;">CEP de Origem</label>
+                  <input type="text" id="lbl-rem-cep" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom:8px;">
+                <label style="font-size:11px; margin-bottom:2px; font-weight:600;">Telefone / WhatsApp da Loja</label>
+                <input type="text" id="lbl-rem-phone" class="form-control" style="font-size:12px; padding:6px 8px;" oninput="updateShippingLabelPreview()">
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="saveLabelSenderConfig()" style="width:100%; justify-content:center; margin-top:4px;">
+                Salvar como Padrão do Remetente
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Coluna Direita: Pré-Visualização em Tempo Real -->
+        <div class="shipping-label-preview-column">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+            <div style="font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              Pré-Visualização Real da Etiqueta
+            </div>
+            <div style="font-size:11px; color:var(--text-muted);" id="lbl-preview-badge">
+              Escala Proporcional para Colar na Caixa
+            </div>
+          </div>
+
+          <div class="shipping-label-preview-stage" id="lbl-preview-stage">
+            <div id="shipping-label-canvas" class="shipping-label-canvas"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center; padding:16px 24px; border-top:1px solid var(--border); background:#fff; flex-wrap:wrap; gap:10px;">
+      <div style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; gap:6px;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+        <span>Impressão limpa e direta sem margens nem cabeçalhos indesejados do navegador.</span>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <button type="button" class="btn btn-secondary" onclick="closeShippingLabelModal()">Fechar</button>
+        <button type="button" class="btn btn-primary" onclick="printCurrentShippingLabel()" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; padding:10px 22px; font-size:13px; background:#0f172a; color:#fff;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M6 9V2h12v7"/>
+            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/>
+            <rect x="6" y="14" width="12" height="8"/>
+          </svg>
+          <span>Imprimir Etiqueta</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="shipping-label-print-root" style="display:none;"></div>
+
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261117-order-fee-breakdown"></script>
+<script src="../js/admin.js?v=20261117-shipping-labels-box"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');
