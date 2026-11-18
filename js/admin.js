@@ -3806,7 +3806,7 @@
   const SHIPPING_LABEL_FORMATS = {
     termica_100x150: {
       id: 'termica_100x150',
-      name: 'Térmica 100 x 150 mm (10x15 cm) - Padrão Correios / Transportadoras',
+      name: 'Térmica 100 x 150 mm (10x15 cm) — Padrão Correios / Transportadoras',
       widthMm: 100,
       heightMm: 150,
       widthDisplay: '100 mm',
@@ -3816,37 +3816,37 @@
       paperDesc: 'Papel térmico adesivo direto (Zebra, Elgin, Argox, Knup, etc.). Padrão oficial de transportadoras e Correios. Pronto para destacar e colar na caixa.',
       badge: 'Formato Oficial 10x15 cm (Térmica)',
       cssPageSize: '100mm 150mm',
-      cssPageMargin: '0',
+      cssPageMargin: '3mm',
       previewWidthPx: 380,
       previewHeightPx: 570
     },
     termica_100x100: {
       id: 'termica_100x100',
-      name: 'Térmica 100 x 100 mm (10x10 cm) - Quadrada Compacta',
+      name: 'Térmica 100 x 100 mm (10x10 cm) — Quadrada Compacta',
       widthMm: 100,
       heightMm: 100,
       widthDisplay: '100 mm',
       widthCm: '(10,0 cm)',
       heightDisplay: '100 mm',
       heightCm: '(10,0 cm)',
-      paperDesc: 'Papel térmico adesivo quadrado. Ideal para caixas menores de acessórios, vestuário e calçados compactos.',
-      badge: 'Formato Quadrado 10x10 cm',
+      paperDesc: 'Papel térmico adesivo quadrado (10x10 cm). Layout em 2 colunas para conter todos os dados (Destinatário, CEP, Itens, Barcode e QR Code) com zero cortes.',
+      badge: 'Formato Quadrado 10x10 cm (Sem Cortes)',
       cssPageSize: '100mm 100mm',
-      cssPageMargin: '0',
+      cssPageMargin: '2.5mm',
       previewWidthPx: 380,
       previewHeightPx: 380
     },
     a4_padrao: {
       id: 'a4_padrao',
-      name: 'Papel A4 (210 x 297 mm) - 1 Etiqueta com Linha de Corte',
+      name: 'Papel A4 (210 x 297 mm) — 1 Etiqueta com Canhoto da Expedição',
       widthMm: 210,
       heightMm: 297,
       widthDisplay: '210 mm',
       widthCm: '(21,0 cm - Folha A4)',
       heightDisplay: '297 mm',
       heightCm: '(29,7 cm - Folha A4)',
-      paperDesc: 'Folha Sulfite A4 Comum (Impressoras Laser ou Jato de Tinta). Imprime a etiqueta de 100x150 mm com guias pontilhadas de recorte para colar na caixa e canhoto de expedição.',
-      badge: 'Papel Sulfite A4 (Com Linha de Corte)',
+      paperDesc: 'Folha Sulfite A4 Comum. Imprime a etiqueta de caixa na metade superior, linha de corte pontilhada e comprovante de expedição da loja na parte inferior (cabe 100% em 1 página).',
+      badge: 'Folha A4 (1 Etiqueta + Canhoto)',
       cssPageSize: 'A4 portrait',
       cssPageMargin: '8mm',
       previewWidthPx: 420,
@@ -3854,35 +3854,35 @@
     },
     a4_dupla: {
       id: 'a4_dupla',
-      name: 'Papel A4 (210 x 297 mm) - 2 Etiquetas por Folha (A6)',
+      name: 'Papel A4 (210 x 297 mm) — 2 Etiquetas por Folha (A6 / 105x148 mm)',
       widthMm: 105,
       heightMm: 148,
       widthDisplay: '105 mm',
-      widthCm: '(10,5 cm por etiqueta)',
+      widthCm: '(10,5 cm cada via)',
       heightDisplay: '148 mm',
-      heightCm: '(14,8 cm por etiqueta)',
-      paperDesc: 'Folha Sulfite A4 dividida em 2 etiquetas no formato A6 (105x148 mm). Ideal para economia de papel em impressoras convencionais.',
-      badge: 'Papel Sulfite A4 (2 Etiquetas / A6)',
+      heightCm: '(14,8 cm cada via)',
+      paperDesc: 'Folha Sulfite A4 dividida em 2 vias (1ª Via para a Caixa / 2ª Via para Arquivo da Loja). Alturas calibradas em 120 mm para caber 100% em 1 folha sem corte.',
+      badge: 'Folha A4 (2 Vias A6 Sem Cortes)',
       cssPageSize: 'A4 portrait',
-      cssPageMargin: '5mm',
+      cssPageMargin: '6mm',
       previewWidthPx: 420,
       previewHeightPx: 594
     },
     termica_80mm: {
       id: 'termica_80mm',
-      name: 'Térmica Bobina 80 mm (80 x 130 mm)',
+      name: 'Térmica Bobina 80 mm — Formato Contínuo Sem Cortes',
       widthMm: 80,
       heightMm: 130,
       widthDisplay: '80 mm',
-      widthCm: '(8,0 cm)',
-      heightDisplay: '130 mm',
-      heightCm: '(13,0 cm)',
-      paperDesc: 'Bobina térmica contínua de 80 mm (impressoras não fiscais / mini térmicas de balcão). Layout vertical compacto e contínuo.',
-      badge: 'Bobina Térmica 80 mm',
-      cssPageSize: '80mm 130mm',
-      cssPageMargin: '0',
-      previewWidthPx: 320,
-      previewHeightPx: 520
+      widthCm: '(8,0 cm - Área útil ~72 mm)',
+      heightDisplay: 'Contínuo',
+      heightCm: '(Auto / aprox. 140 mm)',
+      paperDesc: 'Bobina térmica contínua de 80 mm (impressoras térmicas de balcão). Diagramação vertical contínua com zero compressão lateral.',
+      badge: 'Bobina Térmica 80 mm (Contínuo)',
+      cssPageSize: '80mm auto',
+      cssPageMargin: '2mm 0',
+      previewWidthPx: 300,
+      previewHeightPx: 480
     }
   };
 
@@ -4180,7 +4180,7 @@
     return list;
   }
 
-  function buildBoxLabelCardHtml(order, recipient, sender, options, isCompact = false) {
+  function buildBoxLabelCardHtml(order, recipient, sender, options, formatKey = 'termica_100x150') {
     const code = order.code || ('#NTE-' + String(order.id).slice(-4).toUpperCase());
     const cleanCode = code.replace('#', '').trim();
     const itemsList = extractOrderItemsList(order);
@@ -4190,33 +4190,365 @@
     const shipName = (shipping.name || shipping.title || 'SEDEX EXPRESS').toUpperCase();
     const dt = formatExactDateTime(order.createdAt || order.created_at || (order.raw_data && order.raw_data.createdAt));
 
-    const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, isCompact ? 34 : 44) : '';
     const trackingUrl = `https://nteleganz.com.br/pedido/?code=${encodeURIComponent(cleanCode)}`;
-    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(trackingUrl)}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=${encodeURIComponent(trackingUrl)}`;
 
-    return `
-      <div class="shipping-label-card" style="width:100%; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:12px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:left; line-height:1.25;">
-        
-        <!-- CABEÇALHO DA ETIQUETA: LOGO, NOME, CNPJ E DADOS DO PACOTE -->
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:8px; margin-bottom:8px; gap:8px;">
-          <div style="flex:1; min-width:0;">
-            ${options.logo ? `
-              <div style="margin-bottom:4px;">
-                <img src="../assets/images/logo-nt-eleganz.png" alt="NT Eleganz" style="height:${isCompact ? '24px' : '28px'}; width:auto; max-width:140px; object-fit:contain; filter:grayscale(100%) contrast(160%);" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
-                <span style="display:none; font-family:Georgia, serif; font-size:15px; font-weight:800; letter-spacing:0.08em;">NT ELEGANZ</span>
+    // -- FORMATO 1: TERMICA 100 x 100 mm (10x10 cm) - QUADRADA EM 2 COLUNAS (SEM CORTES) --
+    if (formatKey === 'termica_100x100') {
+      const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, 24) : '';
+      return `
+        <div class="shipping-label-card" style="width:100%; max-width:96mm; margin:0 auto; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:6px 8px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:left; line-height:1.2;">
+          
+          <!-- TOPO COMPACTO: NOME DA LOJA + CNPJ + CÓDIGO DO PEDIDO -->
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1.5px solid #000; padding-bottom:4px; margin-bottom:5px; gap:4px;">
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:11px; font-weight:900; letter-spacing:0.05em; text-transform:uppercase; line-height:1;">
+                NT ELEGANZ
               </div>
-            ` : ''}
-            <div style="font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em;">${escHtml(sender.razao || sender.name)}</div>
-            <div style="font-size:9.5px; color:#222; font-family:monospace;">CNPJ: ${escHtml(sender.cnpj)}</div>
-          </div>
-          <div style="text-align:right; flex-shrink:0;">
-            <div style="display:inline-block; border:1.5px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:${isCompact ? '13px' : '15px'}; padding:3px 8px; border-radius:3px;">
-              ${escHtml(code)}
+              <div style="font-size:8px; font-family:monospace; color:#333; line-height:1; margin-top:2px;">
+                CNPJ: ${escHtml(sender.cnpj)}
+              </div>
             </div>
-            <div style="font-size:9.5px; font-weight:700; text-transform:uppercase; margin-top:3px; letter-spacing:0.03em;">
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="display:inline-block; border:1px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:11.5px; padding:2px 6px; border-radius:2px;">
+                ${escHtml(code)}
+              </div>
+              <div style="font-size:8px; font-weight:800; text-transform:uppercase; margin-top:1px;">
+                ${escHtml(shipName)}
+              </div>
+            </div>
+          </div>
+
+          <!-- CORPO PRINCIPAL EM 2 COLUNAS LADO A LADO -->
+          <div style="display:grid; grid-template-columns: 58% 40%; gap:6px; align-items:start; margin-bottom:5px;">
+            
+            <!-- COLUNA ESQUERDA: DESTINATÁRIO E CEP -->
+            <div style="border:1.5px solid #000; border-radius:3px; padding:4px 6px; background:#fff;">
+              <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:3px;">
+                <span style="font-size:8.5px; font-weight:900; background:#000; color:#fff; padding:1px 4px; border-radius:2px; text-transform:uppercase;">
+                  DESTINATÁRIO
+                </span>
+                ${recipient.phone ? `<span style="font-size:8px; font-weight:700;">${escHtml(recipient.phone)}</span>` : ''}
+              </div>
+
+              <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; color:#000; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                ${escHtml(recipient.name)}
+              </div>
+              ${recipient.cpf ? `<div style="font-size:8px; font-family:monospace; color:#444; margin-bottom:2px;">CPF: ${escHtml(recipient.cpf)}</div>` : ''}
+              
+              <div style="font-size:9px; color:#000; line-height:1.2; margin-bottom:2px;">
+                ${escHtml(recipient.street)}, nº <strong>${escHtml(recipient.number)}</strong>
+                ${recipient.comp ? `<br><span>(${escHtml(recipient.comp)})</span>` : ''}
+              </div>
+              <div style="font-size:8.5px; color:#222; margin-bottom:3px;">
+                ${escHtml(recipient.neigh)} — ${escHtml(recipient.city)}/${escHtml(recipient.state)}
+              </div>
+
+              <!-- CEP EM DESTAQUE -->
+              <div style="border:1.5px solid #000; background:#f4f4f5; padding:2px 4px; border-radius:2px; text-align:center; margin-top:2px;">
+                <span style="font-size:7.5px; font-weight:800; text-transform:uppercase; display:block; line-height:1;">CEP ENTREGA</span>
+                <strong style="font-family:monospace; font-size:12px; font-weight:900; letter-spacing:0.04em;">${escHtml(recipient.cep)}</strong>
+              </div>
+            </div>
+
+            <!-- COLUNA DIREITA: CÓDIGO DE BARRAS, QR CODE E RASTREIO -->
+            <div style="display:flex; flex-direction:column; align-items:center; justify-content:space-between; border:1px solid #ccc; border-radius:3px; padding:4px 3px; background:#fafafa; text-align:center; height:100%; box-sizing:border-box;">
+              ${options.barcode ? `
+                <div style="width:100%; margin-bottom:3px;">
+                  ${barcodeSvg}
+                  <div style="font-family:monospace; font-size:8px; font-weight:800; margin-top:1px;">
+                    * ${escHtml(cleanCode)} *
+                  </div>
+                </div>
+              ` : ''}
+
+              ${options.qrcode ? `
+                <div style="text-align:center; margin-top:2px;">
+                  <img src="${qrUrl}" alt="QR" style="width:42px; height:42px; display:block; margin:0 auto; border:1px solid #000;" onerror="this.style.display='none';">
+                  <span style="font-size:7px; font-weight:800; text-transform:uppercase; display:block; margin-top:1px;">
+                    Rastrear
+                  </span>
+                </div>
+              ` : ''}
+            </div>
+
+          </div>
+
+          <!-- DECLARAÇÃO DE CONTEÚDO COMPACTA -->
+          ${options.items ? `
+            <div style="border:1px solid #000; border-radius:3px; padding:3px 5px; margin-bottom:4px; font-size:8.5px;">
+              <div style="display:flex; justify-content:space-between; font-weight:800; text-transform:uppercase; font-size:8px; border-bottom:1px dashed #aaa; padding-bottom:1px; margin-bottom:2px;">
+                <span>Conteúdo: ${totalQty} un. (${itemsList.length} ${itemsList.length === 1 ? 'item' : 'itens'})</span>
+                <span>Caixa Lacrada</span>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr; gap:1px;">
+                ${itemsList.slice(0, 2).map(it => `
+                  <div style="display:flex; justify-content:space-between; font-size:8px; white-space:nowrap; overflow:hidden;">
+                    <span style="font-weight:600; text-overflow:ellipsis; overflow:hidden;">
+                      ${escHtml(it.name)} ${it.size ? `(${escHtml(it.size)})` : ''}
+                    </span>
+                    <span style="font-weight:800; font-family:monospace; margin-left:4px;">${escHtml(String(it.qty || 1))}x</span>
+                  </div>
+                `).join('')}
+                ${itemsList.length > 2 ? `
+                  <div style="font-size:7.5px; color:#555; text-align:center;">
+                    + ${itemsList.length - 2} outros itens inclusos
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- RODAPÉ EM LINHA ÚNICA: REMETENTE -->
+          <div style="border-top:1px solid #000; padding-top:2px; font-size:7.5px; color:#222; text-align:center; line-height:1.2;">
+            <strong>REMETENTE:</strong> ${escHtml(sender.razao || sender.name)} | CNPJ: ${escHtml(sender.cnpj)} | ${escHtml(sender.city)}
+          </div>
+
+        </div>
+      `;
+    }
+
+    // -- FORMATO 2: TERMICA BOBINA 80 mm (CONTINUA, VERTICAL FLUIDA SEM COMPRESSAO) --
+    if (formatKey === 'termica_80mm') {
+      const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, 28) : '';
+      return `
+        <div class="shipping-label-card" style="width:100%; max-width:275px; margin:0 auto; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:8px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:center; line-height:1.25;">
+          
+          <!-- CABEÇALHO CENTRALIZADO -->
+          <div style="border-bottom:2px solid #000; padding-bottom:5px; margin-bottom:6px;">
+            <div style="font-family:Georgia, serif; font-size:14px; font-weight:900; letter-spacing:0.08em; text-transform:uppercase;">
+              NT ELEGANZ
+            </div>
+            <div style="font-size:9px; font-family:monospace; color:#333; margin-top:1px;">
+              CNPJ: ${escHtml(sender.cnpj)}
+            </div>
+            <div style="margin-top:4px;">
+              <span style="display:inline-block; border:1.5px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:13px; padding:2px 8px; border-radius:3px;">
+                ${escHtml(code)}
+              </span>
+            </div>
+            <div style="font-size:8.5px; font-weight:800; text-transform:uppercase; margin-top:3px; letter-spacing:0.04em;">
               MODALIDADE: ${escHtml(shipName)}
             </div>
-            <div style="font-size:9px; color:#444; margin-top:1px;">
+            <div style="font-size:8px; color:#555;">Data: ${escHtml(dt.date || 'Hoje')}</div>
+          </div>
+
+          <!-- CÓDIGO DE BARRAS LINEAR -->
+          ${options.barcode ? `
+            <div style="border-bottom:1.5px solid #000; padding-bottom:5px; margin-bottom:6px;">
+              ${barcodeSvg}
+              <div style="font-family:monospace; font-size:9.5px; font-weight:800; letter-spacing:1.5px; margin-top:2px;">
+                * ${escHtml(cleanCode)} *
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- BLOCO DESTINATÁRIO -->
+          <div style="border:1.5px solid #000; border-radius:4px; padding:6px; margin-bottom:6px; text-align:left; background:#fff;">
+            <div style="text-align:center; margin-bottom:4px; border-bottom:1px solid #000; padding-bottom:2px;">
+              <span style="font-size:9px; font-weight:900; text-transform:uppercase; letter-spacing:0.06em; background:#000; color:#fff; padding:1px 6px; border-radius:2px; display:inline-block;">
+                DESTINATÁRIO
+              </span>
+            </div>
+
+            <div style="font-size:11.5px; font-weight:800; text-transform:uppercase; color:#000; margin-bottom:2px;">
+              ${escHtml(recipient.name)}
+            </div>
+            ${recipient.cpf ? `<div style="font-size:9px; font-family:monospace; color:#333; margin-bottom:2px;">CPF: ${escHtml(recipient.cpf)}</div>` : ''}
+            ${recipient.phone ? `<div style="font-size:9px; font-weight:700; margin-bottom:3px;">Tel: ${escHtml(recipient.phone)}</div>` : ''}
+            
+            <div style="font-size:10px; color:#000; margin-bottom:2px; line-height:1.25;">
+              ${escHtml(recipient.street)}, nº <strong>${escHtml(recipient.number)}</strong>
+              ${recipient.comp ? `<br><span>(${escHtml(recipient.comp)})</span>` : ''}
+            </div>
+            <div style="font-size:9.5px; color:#222; margin-bottom:4px;">
+              ${escHtml(recipient.neigh)} — ${escHtml(recipient.city)}/${escHtml(recipient.state)}
+            </div>
+
+            <!-- CEP DESTACADO -->
+            <div style="border:2px solid #000; background:#f4f4f5; padding:3px; border-radius:3px; text-align:center; margin-top:4px;">
+              <span style="font-size:8px; font-weight:800; text-transform:uppercase; display:block; line-height:1;">CEP DE ENTREGA</span>
+              <strong style="font-family:monospace; font-size:14px; font-weight:900; letter-spacing:0.05em;">${escHtml(recipient.cep)}</strong>
+            </div>
+          </div>
+
+          <!-- DECLARAÇÃO DE CONTEÚDO -->
+          ${options.items ? `
+            <div style="border:1.5px solid #000; border-radius:4px; padding:5px; margin-bottom:6px; text-align:left; font-size:9px;">
+              <div style="display:flex; justify-content:space-between; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:3px; font-weight:800; text-transform:uppercase; font-size:8.5px;">
+                <span>Conteúdo (${itemsList.length} ${itemsList.length === 1 ? 'item' : 'itens'})</span>
+                <span>Total: ${totalQty} un.</span>
+              </div>
+              <table style="width:100%; border-collapse:collapse; font-size:8.5px;">
+                <tbody>
+                  ${itemsList.slice(0, 3).map(it => `
+                    <tr style="border-bottom:1px dashed #eee;">
+                      <td style="padding:2px 0; font-weight:600;">
+                        ${escHtml(it.name)}
+                        ${it.size ? `<span style="font-size:8px; color:#444;"> (${escHtml(it.size)})</span>` : ''}
+                      </td>
+                      <td style="text-align:right; padding:2px 0; font-weight:800; font-family:monospace; width:25px;">
+                        ${escHtml(String(it.qty || 1))}x
+                      </td>
+                    </tr>
+                  `).join('')}
+                  ${itemsList.length > 3 ? `
+                    <tr>
+                      <td colspan="2" style="font-size:8px; color:#555; text-align:center; padding:2px 0;">
+                        + ${itemsList.length - 3} outros itens no pacote
+                      </td>
+                    </tr>
+                  ` : ''}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+
+          <!-- REMETENTE -->
+          <div style="border-top:1.5px solid #000; padding-top:4px; margin-bottom:6px; text-align:left; font-size:8.5px; line-height:1.25; color:#111;">
+            <div style="font-size:8px; font-weight:900; text-transform:uppercase; margin-bottom:1px;">REMETENTE:</div>
+            <strong style="text-transform:uppercase;">${escHtml(sender.razao || sender.name)}</strong><br>
+            ${escHtml(sender.address)}<br>
+            ${escHtml(sender.city)} — CEP: ${escHtml(sender.cep)}<br>
+            ${sender.phone ? `WhatsApp: ${escHtml(sender.phone)}` : ''}
+          </div>
+
+          <!-- QR CODE RASTREIO -->
+          ${options.qrcode ? `
+            <div style="text-align:center; padding-top:2px;">
+              <img src="${qrUrl}" alt="QR Rastreamento" style="width:48px; height:48px; display:block; margin:0 auto; border:1px solid #000;" onerror="this.style.display='none';">
+              <div style="font-size:7.5px; font-weight:800; text-transform:uppercase; margin-top:2px; letter-spacing:0.02em;">
+                Aponte a câmera para rastrear
+              </div>
+            </div>
+          ` : ''}
+
+        </div>
+      `;
+    }
+
+    // -- FORMATO 3: FOLHA A4 DUPLA (A6 - 105 x 148 mm) CALIBRADA EM 120 mm DE ALTURA MAXIMA --
+    if (formatKey === 'a4_dupla') {
+      const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, 26) : '';
+      return `
+        <div class="shipping-label-card" style="width:100%; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:8px 10px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:left; line-height:1.2;">
+          
+          <!-- CABEÇALHO -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1.5px solid #000; padding-bottom:4px; margin-bottom:4px; gap:6px;">
+            <div style="flex:1; min-width:0;">
+              ${options.logo ? `
+                <div style="margin-bottom:2px;">
+                  <img src="../assets/images/logo-nt-eleganz.png" alt="NT Eleganz" style="height:20px; width:auto; max-width:110px; object-fit:contain; filter:grayscale(100%) contrast(160%);" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+                  <span style="display:none; font-family:Georgia, serif; font-size:12px; font-weight:800; letter-spacing:0.08em;">NT ELEGANZ</span>
+                </div>
+              ` : ''}
+              <div style="font-size:9.5px; font-weight:800; text-transform:uppercase;">${escHtml(sender.razao || sender.name)}</div>
+              <div style="font-size:8px; color:#222; font-family:monospace;">CNPJ: ${escHtml(sender.cnpj)}</div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+              <div style="display:inline-block; border:1px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:12px; padding:1px 6px; border-radius:2px;">
+                ${escHtml(code)}
+              </div>
+              <div style="font-size:8px; font-weight:800; text-transform:uppercase; margin-top:2px;">
+                ${escHtml(shipName)}
+              </div>
+            </div>
+          </div>
+
+          <!-- CÓDIGO DE BARRAS LINEAR -->
+          ${options.barcode ? `
+            <div style="text-align:center; border-bottom:1.5px solid #000; padding-bottom:3px; margin-bottom:4px;">
+              ${barcodeSvg}
+              <div style="font-family:monospace; font-size:9px; font-weight:800; letter-spacing:1px; margin-top:1px;">
+                * ${escHtml(cleanCode)} *
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- DESTINATÁRIO -->
+          <div style="border:1.5px solid #000; border-radius:3px; padding:5px 7px; margin-bottom:4px; background:#fff;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:3px;">
+              <span style="font-size:8.5px; font-weight:900; text-transform:uppercase; background:#000; color:#fff; padding:1px 4px; border-radius:2px;">
+                DESTINATÁRIO
+              </span>
+              ${recipient.phone ? `<span style="font-size:8.5px; font-weight:700;">Tel: ${escHtml(recipient.phone)}</span>` : ''}
+            </div>
+
+            <div style="font-size:11px; font-weight:800; text-transform:uppercase; margin-bottom:1px;">
+              ${escHtml(recipient.name)}
+            </div>
+            <div style="font-size:9px; color:#000; margin-bottom:2px;">
+              ${escHtml(recipient.street)}, nº <strong>${escHtml(recipient.number)}</strong> ${recipient.comp ? `(${escHtml(recipient.comp)})` : ''}
+              — Bairro: ${escHtml(recipient.neigh)} — ${escHtml(recipient.city)}/${escHtml(recipient.state)}
+            </div>
+
+            <div style="border:1.5px solid #000; background:#f4f4f5; padding:2px 6px; border-radius:2px; display:inline-block; margin-top:1px;">
+              <span style="font-size:7.5px; font-weight:800; text-transform:uppercase; display:block; line-height:1;">CEP ENTREGA</span>
+              <strong style="font-family:monospace; font-size:12.5px; font-weight:900;">${escHtml(recipient.cep)}</strong>
+            </div>
+          </div>
+
+          <!-- DECLARAÇÃO DE CONTEÚDO -->
+          ${options.items ? `
+            <div style="border:1px solid #000; border-radius:3px; padding:3px 5px; margin-bottom:4px; font-size:8.5px;">
+              <div style="display:flex; justify-content:space-between; font-weight:800; font-size:8px; border-bottom:1px dashed #aaa; padding-bottom:1px; margin-bottom:2px;">
+                <span>Declaração de Conteúdo (${itemsList.length} itens)</span>
+                <span>Volumes: ${totalQty} un.</span>
+              </div>
+              ${itemsList.slice(0, 2).map(it => `
+                <div style="display:flex; justify-content:space-between; font-size:8px;">
+                  <span>${escHtml(it.name)} ${it.size ? `(${escHtml(it.size)})` : ''}</span>
+                  <span style="font-weight:800; font-family:monospace;">${escHtml(String(it.qty || 1))}x</span>
+                </div>
+              `).join('')}
+              ${itemsList.length > 2 ? `
+                <div style="font-size:7.5px; color:#555; text-align:center;">+ ${itemsList.length - 2} itens adicionais</div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <!-- RODAPÉ -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:6px; border-top:1px solid #000; padding-top:3px;">
+            <div style="font-size:8px; color:#222; flex:1; min-width:0; line-height:1.2;">
+              <strong>REMETENTE:</strong> ${escHtml(sender.razao || sender.name)} — CNPJ: ${escHtml(sender.cnpj)}<br>
+              ${escHtml(sender.city)} — CEP: ${escHtml(sender.cep)} ${sender.phone ? `| Tel: ${escHtml(sender.phone)}` : ''}
+            </div>
+            ${options.qrcode ? `
+              <div style="text-align:center; flex-shrink:0;">
+                <img src="${qrUrl}" alt="QR" style="width:38px; height:38px; display:block; border:1px solid #000;" onerror="this.style.display='none';">
+              </div>
+            ` : ''}
+          </div>
+
+        </div>
+      `;
+    }
+
+    // -- FORMATO 4 E PADRAO: TERMICA 100 x 150 mm (10x15 cm) & A4 PADRAO SUPERIOR --
+    const barcodeSvg = options.barcode ? generateCode128Svg(cleanCode, 38) : '';
+    return `
+      <div class="shipping-label-card" style="width:100%; border:2px solid #000; background:#fff; color:#000; box-sizing:border-box; padding:10px 12px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align:left; line-height:1.25;">
+        
+        <!-- CABEÇALHO DA ETIQUETA: LOGO, NOME, CNPJ E DADOS DO PACOTE -->
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:6px; gap:8px;">
+          <div style="flex:1; min-width:0;">
+            ${options.logo ? `
+              <div style="margin-bottom:3px;">
+                <img src="../assets/images/logo-nt-eleganz.png" alt="NT Eleganz" style="height:26px; width:auto; max-width:130px; object-fit:contain; filter:grayscale(100%) contrast(160%);" onerror="this.style.display='none'; this.nextElementSibling.style.display='inline-block';">
+                <span style="display:none; font-family:Georgia, serif; font-size:14px; font-weight:800; letter-spacing:0.08em;">NT ELEGANZ</span>
+              </div>
+            ` : ''}
+            <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.04em;">${escHtml(sender.razao || sender.name)}</div>
+            <div style="font-size:9px; color:#222; font-family:monospace;">CNPJ: ${escHtml(sender.cnpj)}</div>
+          </div>
+          <div style="text-align:right; flex-shrink:0;">
+            <div style="display:inline-block; border:1.5px solid #000; background:#000; color:#fff; font-weight:900; font-family:monospace; font-size:14px; padding:2px 8px; border-radius:3px;">
+              ${escHtml(code)}
+            </div>
+            <div style="font-size:9px; font-weight:800; text-transform:uppercase; margin-top:2px; letter-spacing:0.03em;">
+              MODALIDADE: ${escHtml(shipName)}
+            </div>
+            <div style="font-size:8.5px; color:#444; margin-top:1px;">
               Data: ${escHtml(dt.date || 'Hoje')}
             </div>
           </div>
@@ -4224,85 +4556,84 @@
 
         <!-- CÓDIGO DE BARRAS LINEAR (CODE 128) -->
         ${options.barcode ? `
-          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:6px; margin-bottom:8px;">
+          <div style="text-align:center; border-bottom:2px solid #000; padding-bottom:4px; margin-bottom:6px;">
             ${barcodeSvg}
-            <div style="font-family:monospace; font-size:11px; font-weight:800; letter-spacing:2px; margin-top:2px;">
+            <div style="font-family:monospace; font-size:10px; font-weight:800; letter-spacing:2px; margin-top:2px;">
               * ${escHtml(cleanCode)} *
             </div>
           </div>
         ` : ''}
 
-        <!-- BLOCO DESTINATÁRIO (PARA ONDE VAI A CAIXA) -->
-        <div style="border:1.5px solid #000; border-radius:4px; padding:8px 10px; margin-bottom:8px; background:#fff;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:6px;">
-            <div style="font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; background:#000; color:#fff; padding:1px 6px; display:inline-block; border-radius:2px;">
+        <!-- BLOCO DESTINATÁRIO -->
+        <div style="border:1.5px solid #000; border-radius:4px; padding:6px 8px; margin-bottom:6px; background:#fff;">
+          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:4px;">
+            <div style="font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; background:#000; color:#fff; padding:1px 5px; display:inline-block; border-radius:2px;">
               DESTINATÁRIO
             </div>
-            ${recipient.phone ? `<span style="font-size:10px; font-weight:700;">Tel: ${escHtml(recipient.phone)}</span>` : ''}
+            ${recipient.phone ? `<span style="font-size:9.5px; font-weight:700;">Tel: ${escHtml(recipient.phone)}</span>` : ''}
           </div>
 
-          <div style="font-size:${isCompact ? '12px' : '13.5px'}; font-weight:800; text-transform:uppercase; color:#000; margin-bottom:3px;">
+          <div style="font-size:12.5px; font-weight:800; text-transform:uppercase; color:#000; margin-bottom:2px;">
             ${escHtml(recipient.name)}
           </div>
-          ${recipient.cpf ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-bottom:4px;">CPF: ${escHtml(recipient.cpf)}</div>` : ''}
+          ${recipient.cpf ? `<div style="font-size:9.5px; font-family:monospace; color:#333; margin-bottom:3px;">CPF: ${escHtml(recipient.cpf)}</div>` : ''}
           
-          <div style="font-size:11.5px; color:#000; margin-bottom:2px;">
+          <div style="font-size:11px; color:#000; margin-bottom:2px;">
             <strong>${escHtml(recipient.street)}</strong>, nº <strong>${escHtml(recipient.number)}</strong>
             ${recipient.comp ? `<span style="color:#333;">(${escHtml(recipient.comp)})</span>` : ''}
           </div>
-          <div style="font-size:11px; color:#222; margin-bottom:6px;">
+          <div style="font-size:10.5px; color:#222; margin-bottom:4px;">
             Bairro: <strong>${escHtml(recipient.neigh)}</strong> — ${escHtml(recipient.city)} / ${escHtml(recipient.state)}
           </div>
 
-          <!-- CEP EM DESTAQUE COM MOLDURA GROSSA -->
-          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-top:4px;">
-            <div style="border:2px solid #000; background:#f4f4f5; padding:3px 10px; border-radius:3px; display:inline-block;">
-              <span style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; display:block; line-height:1;">CEP DE ENTREGA</span>
-              <strong style="font-family:monospace; font-size:${isCompact ? '14px' : '16px'}; font-weight:900; letter-spacing:0.05em;">${escHtml(recipient.cep)}</strong>
+          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px; margin-top:3px;">
+            <div style="border:2px solid #000; background:#f4f4f5; padding:2px 8px; border-radius:3px; display:inline-block;">
+              <span style="font-size:9px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; display:block; line-height:1;">CEP DE ENTREGA</span>
+              <strong style="font-family:monospace; font-size:15px; font-weight:900; letter-spacing:0.05em;">${escHtml(recipient.cep)}</strong>
             </div>
-            <div style="font-size:9.5px; text-transform:uppercase; font-weight:700; color:#333;">
+            <div style="font-size:9px; text-transform:uppercase; font-weight:700; color:#333;">
               Pacote de Envio / Caixa Lacrada
             </div>
           </div>
         </div>
 
-        <!-- DECLARAÇÃO DE CONTEÚDO (PRODUTOS COMPRADOS NA CAIXA) -->
+        <!-- DECLARAÇÃO DE CONTEÚDO DA CAIXA -->
         ${options.items ? `
-          <div style="border:1.5px solid #000; border-radius:4px; padding:6px 8px; margin-bottom:8px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:4px;">
-              <span style="font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em;">
+          <div style="border:1.5px solid #000; border-radius:4px; padding:5px 7px; margin-bottom:6px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:2px; margin-bottom:3px;">
+              <span style="font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em;">
                 Declaração de Conteúdo da Caixa (${itemsList.length} ${itemsList.length === 1 ? 'item' : 'itens'})
               </span>
-              <span style="font-size:9.5px; font-weight:700;">Volumes: ${totalQty} un.</span>
+              <span style="font-size:9px; font-weight:700;">Volumes: ${totalQty} un.</span>
             </div>
-            <table style="width:100%; border-collapse:collapse; font-size:10px;">
+            <table style="width:100%; border-collapse:collapse; font-size:9.5px;">
               <thead>
-                <tr style="border-bottom:1px solid #ccc; text-transform:uppercase; font-size:8.5px; color:#555;">
+                <tr style="border-bottom:1px solid #ccc; text-transform:uppercase; font-size:8px; color:#555;">
                   <th style="text-align:left; padding:2px 0;">Item / Descrição da Peça</th>
                   <th style="text-align:center; padding:2px 4px; width:70px;">Tam / Cor</th>
-                  <th style="text-align:right; padding:2px 0; width:35px;">Qtd</th>
+                  <th style="text-align:right; padding:2px 0; width:30px;">Qtd</th>
                 </tr>
               </thead>
               <tbody>
-                ${itemsList.slice(0, isCompact ? 3 : 6).map(it => `
+                ${itemsList.slice(0, 4).map(it => `
                   <tr style="border-bottom:1px dashed #eee;">
-                    <td style="padding:3px 0; font-weight:600;">
-                      ${it.brand ? `<span style="font-size:8.5px; text-transform:uppercase; color:#444;">${escHtml(it.brand)} </span>` : ''}
+                    <td style="padding:2.5px 0; font-weight:600;">
+                      ${it.brand ? `<span style="font-size:8px; text-transform:uppercase; color:#444;">${escHtml(it.brand)} </span>` : ''}
                       ${escHtml(it.name || 'Produto')}
                     </td>
-                    <td style="text-align:center; padding:3px 4px; font-size:9.5px; white-space:nowrap;">
+                    <td style="text-align:center; padding:2.5px 4px; font-size:9px; white-space:nowrap;">
                       ${it.size ? `Tam: <strong>${escHtml(it.size)}</strong>` : ''}
                       ${it.color ? ` | ${escHtml(it.color)}` : ''}
                     </td>
-                    <td style="text-align:right; padding:3px 0; font-weight:800; font-family:monospace;">
+                    <td style="text-align:right; padding:2.5px 0; font-weight:800; font-family:monospace;">
                       ${escHtml(String(it.qty || 1))}x
                     </td>
                   </tr>
                 `).join('')}
-                ${itemsList.length > (isCompact ? 3 : 6) ? `
+                ${itemsList.length > 4 ? `
                   <tr>
-                    <td colspan="3" style="font-size:9px; color:#555; text-align:center; padding:2px 0;">
-                      + ${itemsList.length - (isCompact ? 3 : 6)} outros itens inclusos no volume
+                    <td colspan="3" style="font-size:8.5px; color:#555; text-align:center; padding:2px 0;">
+                      + ${itemsList.length - 4} outros itens inclusos no volume
                     </td>
                   </tr>
                 ` : ''}
@@ -4311,10 +4642,10 @@
           </div>
         ` : ''}
 
-        <!-- RODAPÉ: REMETENTE & QR CODE DE RASTREAMENTO -->
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:8px; border-top:1.5px solid #000; padding-top:6px;">
-          <div style="font-size:9.5px; color:#111; flex:1; min-width:0; line-height:1.3;">
-            <div style="font-size:9px; font-weight:900; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:1px;">
+        <!-- RODAPÉ: REMETENTE & QR CODE -->
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:6px; border-top:1.5px solid #000; padding-top:4px;">
+          <div style="font-size:9px; color:#111; flex:1; min-width:0; line-height:1.25;">
+            <div style="font-size:8.5px; font-weight:900; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:1px;">
               REMETENTE:
             </div>
             <strong style="text-transform:uppercase;">${escHtml(sender.razao || sender.name)}</strong><br>
@@ -4325,8 +4656,8 @@
 
           ${options.qrcode ? `
             <div style="text-align:center; flex-shrink:0;">
-              <img src="${qrUrl}" alt="QR Rastreamento" style="width:${isCompact ? '46px' : '56px'}; height:${isCompact ? '46px' : '56px'}; display:block; margin:0 auto; border:1px solid #000;" onerror="this.style.display='none';">
-              <div style="font-size:7.5px; font-weight:800; text-transform:uppercase; margin-top:2px; letter-spacing:0.02em;">
+              <img src="${qrUrl}" alt="QR Rastreamento" style="width:48px; height:48px; display:block; margin:0 auto; border:1px solid #000;" onerror="this.style.display='none';">
+              <div style="font-size:7px; font-weight:800; text-transform:uppercase; margin-top:2px; letter-spacing:0.02em;">
                 Rastrear Pedido
               </div>
             </div>
@@ -4359,9 +4690,9 @@
       // Formato A4: 1 Etiqueta com Linha de Corte e Canhoto da Expedição
       canvas.style.width = '420px';
       canvas.style.minHeight = '594px';
-      canvas.style.padding = '18px';
+      canvas.style.padding = '14px';
 
-      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, false);
+      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, 'a4_padrao');
       const code = currentShippingLabelOrder.code || ('#NTE-' + String(currentShippingLabelOrder.id).slice(-4).toUpperCase());
 
       canvas.innerHTML = `
@@ -4373,20 +4704,20 @@
           </div>
 
           <!-- GUIA PONTILHADA DE CORTE -->
-          <div style="margin:16px 0; text-align:center; position:relative;">
+          <div style="margin:14px 0; text-align:center; position:relative;">
             <div style="border-top:2px dashed #64748b; width:100%; position:absolute; top:50%; left:0;"></div>
-            <span style="position:relative; background:#fff; padding:2px 10px; font-size:10px; color:#475569; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; border:1px solid #cbd5e1; border-radius:4px;">
+            <span style="position:relative; background:#fff; padding:2px 10px; font-size:9.5px; color:#475569; font-weight:700; text-transform:uppercase; letter-spacing:0.05em; border:1px solid #cbd5e1; border-radius:4px;">
               Linha de Corte — Recortar e colar na caixa do produto
             </span>
           </div>
 
           <!-- COMPROVANTE DE EXPEDIÇÃO / CANHOTO DA LOJA (PARTE INFERIOR) -->
-          <div style="border:1.5px solid #000; border-radius:4px; padding:10px 12px; background:#fafafa; font-size:10.5px; line-height:1.35;">
-            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:4px; margin-bottom:6px;">
-              <strong style="text-transform:uppercase; font-size:11px;">Comprovante de Expedição / Canhoto da Loja</strong>
-              <span style="font-family:monospace; font-weight:800; font-size:12px;">${escHtml(code)}</span>
+          <div class="shipping-label-canhoto" style="border:1.5px solid #000; border-radius:4px; padding:8px 10px; background:#fafafa; font-size:10px; line-height:1.3;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #000; padding-bottom:3px; margin-bottom:5px;">
+              <strong style="text-transform:uppercase; font-size:10.5px;">Comprovante de Expedição / Canhoto da Loja</strong>
+              <span style="font-family:monospace; font-weight:800; font-size:11.5px;">${escHtml(code)}</span>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:8px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
               <div>
                 <strong>Cliente:</strong> ${escHtml(recipient.name)}<br>
                 <strong>Destino:</strong> ${escHtml(recipient.city)} / ${escHtml(recipient.state)} - CEP: ${escHtml(recipient.cep)}
@@ -4396,7 +4727,7 @@
                 <strong>Frete:</strong> ${escHtml((currentShippingLabelOrder.shipping && currentShippingLabelOrder.shipping.name) || 'Padrão')}
               </div>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:14px; padding-top:10px; border-top:1px dashed #ccc; font-size:9.5px; color:#333;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:8px; padding-top:8px; border-top:1px dashed #ccc; font-size:9px; color:#333;">
               <div>
                 Assinatura Expedição: __________________________<br>
                 Data do Despacho: _____/_____/_________
@@ -4414,24 +4745,24 @@
       // 2 Etiquetas por Folha (A6)
       canvas.style.width = '420px';
       canvas.style.minHeight = '594px';
-      canvas.style.padding = '14px';
+      canvas.style.padding = '12px';
 
-      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+      const labelCardHtml = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, 'a4_dupla');
 
       canvas.innerHTML = `
         <div style="width:100%; height:100%; display:flex; flex-direction:column; justify-content:space-between; box-sizing:border-box;">
           <div>
-            <div style="font-size:9px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:600;">1ª Via — Colar na Caixa</div>
+            <div style="font-size:8.5px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:700;">1ª Via — Colar na Caixa</div>
             ${labelCardHtml}
           </div>
-          <div style="margin:12px 0; text-align:center; position:relative;">
+          <div style="margin:10px 0; text-align:center; position:relative;">
             <div style="border-top:2px dashed #94a3b8; width:100%; position:absolute; top:50%; left:0;"></div>
-            <span style="position:relative; background:#fff; padding:1px 8px; font-size:9px; color:#64748b; font-weight:700; text-transform:uppercase;">
+            <span style="position:relative; background:#fff; padding:1px 8px; font-size:8.5px; color:#64748b; font-weight:700; text-transform:uppercase;">
               Divisão de Página A4 (2 Etiquetas / A6)
             </span>
           </div>
           <div>
-            <div style="font-size:9px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:600;">2ª Via — Controle de Expedição</div>
+            <div style="font-size:8.5px; color:#64748b; text-align:right; margin-bottom:2px; font-weight:700;">2ª Via — Controle de Expedição</div>
             ${labelCardHtml}
           </div>
         </div>
@@ -4440,20 +4771,20 @@
       // Quadrada Compacta 100x100mm
       canvas.style.width = '380px';
       canvas.style.minHeight = '380px';
-      canvas.style.padding = '8px';
-      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+      canvas.style.padding = '6px';
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, 'termica_100x100');
     } else if (formatKey === 'termica_80mm') {
       // Bobina 80mm
-      canvas.style.width = '320px';
+      canvas.style.width = '300px';
       canvas.style.minHeight = '480px';
       canvas.style.padding = '6px';
-      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, true);
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, 'termica_80mm');
     } else {
       // Padrão Térmica 100 x 150 mm (10x15 cm)
       canvas.style.width = '380px';
       canvas.style.minHeight = '570px';
       canvas.style.padding = '8px';
-      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, false);
+      canvas.innerHTML = buildBoxLabelCardHtml(currentShippingLabelOrder, recipient, sender, options, 'termica_100x150');
     }
   };
 
@@ -4509,6 +4840,10 @@
             body {
               margin: 0 !important;
               padding: 0 !important;
+            }
+            .shipping-label-card, .shipping-label-canhoto {
+              page-break-inside: avoid !important;
+              break-inside: avoid !important;
             }
           }
         </style>

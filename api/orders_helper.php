@@ -215,7 +215,8 @@ function nteOrdersVpsSyncDue(): bool {
 const NTE_PUBLIC_ORDER_FIELDS = [
     'id', 'code', 'status', 'value', 'items', 'createdAt', 'created_at', 'updatedAt',
     'productId', 'productName', 'productBrand', 'size', 'color', 'quantity', 'imageUrl',
-    'channel', 'paymentMethod', 'paymentMethodDetail', 'paymentStatus',
+    'channel', 'paymentMethod', 'paymentMethodDetail', 'paymentStatus', 'gatewayStatus',
+    'statusDetail', 'paymentStatusDetail',
     'subtotal', 'subtotalNum', 'shippingCost', 'shippingNum', 'shipping',
     'interestAmount', 'formattedInterest', 'totalPaidAmount', 'formattedTotalPaid',
     'installments', 'installmentAmount', 'formattedInstallment', 'breakdown', 'baseValue'

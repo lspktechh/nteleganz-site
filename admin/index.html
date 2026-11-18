@@ -2240,11 +2240,11 @@
               Formato & Tipo de Impressão *
             </label>
             <select id="lbl-format-select" class="form-control" onchange="onShippingLabelFormatChange()" style="font-weight:600; font-size:13px; padding:10px 12px; border-color:var(--border);">
-              <option value="termica_100x150" selected>Térmica 100 x 150 mm (Padrão Correios / Transportadoras)</option>
-              <option value="termica_100x100">Térmica 100 x 100 mm (Quadrada Compacta)</option>
-              <option value="a4_padrao">Papel A4 (210 x 297 mm) - 1 Etiqueta com Linha de Corte</option>
-              <option value="a4_dupla">Papel A4 (210 x 297 mm) - 2 Etiquetas por Folha (A6)</option>
-              <option value="termica_80mm">Térmica Bobina 80 mm (80 x 130 mm)</option>
+              <option value="termica_100x150" selected>Térmica 100 x 150 mm (10x15 cm) — Padrão Correios / Transportadoras</option>
+              <option value="termica_100x100">Térmica 100 x 100 mm (10x10 cm) — Quadrada Sem Cortes</option>
+              <option value="a4_padrao">Papel A4 (210 x 297 mm) — 1 Etiqueta com Canhoto da Expedição</option>
+              <option value="a4_dupla">Papel A4 (210 x 297 mm) — 2 Etiquetas por Folha (A6 / 105x148 mm)</option>
+              <option value="termica_80mm">Térmica Bobina 80 mm — Formato Contínuo Sem Cortes</option>
             </select>
           </div>
 
@@ -2444,7 +2444,7 @@
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261117-shipping-labels-paid-only"></script>
+<script src="../js/admin.js?v=20261118-shipping-labels-calibrated"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

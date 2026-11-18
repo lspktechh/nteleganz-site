@@ -14,44 +14,27 @@ if ($codeQuery === '') {
 
 $cleanCode = strtoupper(ltrim($codeQuery, '#'));
 
-function callVpsOrders(string $method, string $url): ?array {
-    $ch = curl_init($url);
-    if (!$ch) return null;
-    curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 3);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
-    $response = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($response === false || $httpCode < 200 || $httpCode >= 400) return null;
-    $decoded = json_decode($response, true);
-    return is_array($decoded) ? $decoded : null;
-}
-
-function readLocalOrders(): array {
-    $file = __DIR__ . '/../data/orders.json';
-    if (!file_exists($file)) return [];
-    $raw = @file_get_contents($file);
-    $data = $raw ? @json_decode($raw, true) : null;
-    return (is_array($data) && isset($data['orders']) && is_array($data['orders'])) ? $data['orders'] : [];
-}
+require_once __DIR__ . '/../api/orders_helper.php';
 
 $order = null;
 if ($cleanCode !== '') {
-    $local = readLocalOrders();
-    foreach ($local as $o) {
-        $c = strtoupper(ltrim((string)($o['code'] ?? ''), '#'));
-        $i = strtolower((string)($o['id'] ?? ''));
-        if ($c === $cleanCode || $i === strtolower($cleanCode) || strpos($i, strtolower($cleanCode)) !== false) {
-            $order = $o;
-            break;
+    // 1. Tenta buscar direto pelo helper que lê data/orders.live.json e mescla com a VPS
+    $order = findOrderByCode($cleanCode);
+
+    // 2. Se não achou por código, tenta buscar por ID
+    if (!$order) {
+        $all = getMergedOrders();
+        foreach ($all as $o) {
+            $c = strtoupper(ltrim((string)($o['code'] ?? ''), '#'));
+            $i = strtolower((string)($o['id'] ?? ''));
+            if ($c === $cleanCode || $i === strtolower($cleanCode) || strpos($i, strtolower($cleanCode)) !== false) {
+                $order = $o;
+                break;
+            }
         }
     }
 
+    // 3. Fallback adicional consultando VPS se ainda não encontrou
     if (!$order) {
         $vps = callVpsOrders('GET', 'https://137-131-233-254.sslip.io/nteleganz/api/orders');
         if ($vps !== null && isset($vps['orders']) && is_array($vps['orders'])) {
@@ -87,7 +70,93 @@ if ($order) {
 }
 
 $displayCode = $order['code'] ?? ($cleanCode !== '' ? '#' . $cleanCode : '#NTE-PEDIDO');
-$status = strtolower((string)($order['status'] ?? 'novo'));
+
+// Determinação exata do status (painel admin x gateway x cliente)
+$rawStatus = strtolower(trim((string)($order['status'] ?? 'novo')));
+$paymentStatus = strtolower(trim((string)($order['paymentStatus'] ?? ($order['raw_data']['paymentStatus'] ?? ($order['raw_data']['status'] ?? '')))));
+$statusDetail = strtolower(trim((string)($order['statusDetail'] ?? ($order['paymentStatusDetail'] ?? ($order['raw_data']['statusDetail'] ?? ($order['raw_data']['status_detail'] ?? ''))))));
+
+// Determina status canônico real do pedido
+if (in_array($rawStatus, ['refunded', 'reembolsado', 'estornado']) || in_array($paymentStatus, ['refunded', 'reembolsado', 'estornado'])) {
+    $canonicalStatus = 'reembolsado';
+} elseif (in_array($rawStatus, ['cancelado', 'cancelled', 'rejected']) || in_array($paymentStatus, ['cancelled', 'rejected'])) {
+    $canonicalStatus = 'cancelado';
+} elseif (in_array($rawStatus, ['pago', 'paid', 'approved', 'aprovado', 'confirmado']) || in_array($paymentStatus, ['approved', 'paid'])) {
+    $canonicalStatus = 'pago';
+} elseif (in_array($rawStatus, ['preparando', 'em_separacao', 'separacao'])) {
+    $canonicalStatus = 'preparando';
+} elseif (in_array($rawStatus, ['enviado', 'shipped', 'a_caminho'])) {
+    $canonicalStatus = 'enviado';
+} elseif (in_array($rawStatus, ['entregue', 'delivered'])) {
+    $canonicalStatus = 'entregue';
+} elseif (in_array($rawStatus, ['pendente', 'pending', 'aguardando']) || in_array($paymentStatus, ['pending', 'in_process', 'authorized'])) {
+    $canonicalStatus = 'pendente';
+} else {
+    $canonicalStatus = 'novo';
+}
+
+$statusDefinitions = [
+    'reembolsado' => [
+        'label' => 'Reembolsado',
+        'class' => 'status-badge--refunded',
+        'noticeClass' => 'order-notice--refunded',
+        'noticeTitle' => 'Pedido Reembolsado',
+        'noticeText' => 'O pagamento deste pedido foi cancelado e estornado integralmente ao comprador. Caso tenha alguma dúvida ou queira um novo atendimento, nossa equipe de suporte está à disposição no WhatsApp.',
+    ],
+    'cancelado' => [
+        'label' => 'Cancelado',
+        'class' => 'status-badge--danger',
+        'noticeClass' => 'order-notice--cancelled',
+        'noticeTitle' => 'Pedido Cancelado',
+        'noticeText' => 'Este pedido foi cancelado. Se desejar refazer sua compra, fique à vontade para navegar em nosso catálogo ou falar com nossa equipe.',
+    ],
+    'pago' => [
+        'label' => 'Pagamento Aprovado',
+        'class' => 'status-badge--success',
+        'noticeClass' => 'order-notice--success',
+        'noticeTitle' => 'Pagamento Aprovado',
+        'noticeText' => 'Recebemos seu pagamento com sucesso. Seu pedido já está sendo preparado com embalagem exclusiva e seguro total de envio.',
+    ],
+    'preparando' => [
+        'label' => 'Em Separação',
+        'class' => 'status-badge--info',
+        'noticeClass' => '',
+        'noticeTitle' => 'Em Separação no Estoque',
+        'noticeText' => 'Suas peças estão em fase de conferência, inspeção de qualidade e embalagem especial para despacho.',
+    ],
+    'enviado' => [
+        'label' => 'Enviado / A Caminho',
+        'class' => 'status-badge--purple',
+        'noticeClass' => '',
+        'noticeTitle' => 'Pedido Despachado',
+        'noticeText' => 'Seu pacote já está em trânsito com a transportadora. Você pode acompanhar a entrega pelo código de rastreamento.',
+    ],
+    'entregue' => [
+        'label' => 'Entregue',
+        'class' => 'status-badge--success',
+        'noticeClass' => 'order-notice--success',
+        'noticeTitle' => 'Pedido Entregue',
+        'noticeText' => 'Seu pedido foi entregue com sucesso no endereço cadastrado. Esperamos que tenha uma experiência excepcional com a NT Eleganz.',
+    ],
+    'pendente' => [
+        'label' => 'Aguardando Pagamento',
+        'class' => 'status-badge--pending',
+        'noticeClass' => '',
+        'noticeTitle' => 'Aguardando Pagamento',
+        'noticeText' => 'Seu pedido foi registrado e está aguardando a confirmação do pagamento pelo banco ou operadora do cartão.',
+    ],
+    'novo' => [
+        'label' => 'Aguardando Atendimento',
+        'class' => 'status-badge--pending',
+        'noticeClass' => '',
+        'noticeTitle' => 'Pedido Registrado',
+        'noticeText' => 'Comprovante salvo com sucesso. Tanto você quanto nossa equipe de atendimento na NT Eleganz podem consultar este comprovante para conferir as peças, tamanhos, cores e fotos de alta resolução.',
+    ],
+];
+
+$statusInfo = $statusDefinitions[$canonicalStatus] ?? $statusDefinitions['novo'];
+$status = $canonicalStatus;
+
 $totalValue = (string)($order['formattedTotalPaid'] ?? ($order['breakdown']['total'] ?? ($order['value'] ?? '')));
 $createdAt = $order['createdAt'] ?? date('c');
 
@@ -130,18 +199,6 @@ if (strpos($payMethodRaw, 'card') !== false || strpos($payMethodRaw, 'cartao') !
 } else {
     $payMethodLabel = "Pix Instantâneo";
 }
-
-$statusLabels = [
-    'novo' => ['label' => 'Aguardando Atendimento', 'class' => 'status-badge--pending', 'icon' => '⏳'],
-    'pendente' => ['label' => 'Aguardando Atendimento', 'class' => 'status-badge--pending', 'icon' => '⏳'],
-    'aprovado' => ['label' => 'Pedido Confirmado', 'class' => 'status-badge--success', 'icon' => '✓'],
-    'pago' => ['label' => 'Pagamento Aprovado', 'class' => 'status-badge--success', 'icon' => '✓'],
-    'preparando' => ['label' => 'Em Separação', 'class' => 'status-badge--info', 'icon' => '📦'],
-    'enviado' => ['label' => 'Enviado / A Caminho', 'class' => 'status-badge--purple', 'icon' => '🚚'],
-    'entregue' => ['label' => 'Entregue', 'class' => 'status-badge--success', 'icon' => '🎉'],
-    'cancelado' => ['label' => 'Cancelado', 'class' => 'status-badge--danger', 'icon' => '✕'],
-];
-$statusInfo = $statusLabels[$status] ?? $statusLabels['novo'];
 
 $pageTitle = "Pedido {$displayCode} | NT Eleganz";
 $metaDesc = "Detalhes e fotos do pedido {$displayCode} na NT Eleganz. Grifes originais autenticadas.";
@@ -378,6 +435,19 @@ if (strpos($firstItemImg, 'http') !== 0) {
       color: #b32626;
       border: 1px solid #fcc;
     }
+    .status-badge--refunded {
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+    .status-badge--refunded::before {
+      content: '';
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #dc2626;
+      box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.25);
+    }
 
     @keyframes pulseDot {
       0% { transform: scale(0.9); opacity: 0.8; }
@@ -426,9 +496,38 @@ if (strpos($firstItemImg, 'http') !== 0) {
       align-items: flex-start;
       gap: 12px;
     }
+    .order-notice--refunded {
+      background: #fef2f2 !important;
+      border-color: #fca5a5 !important;
+      color: #991b1b !important;
+    }
+    .order-notice--refunded .order-notice-text {
+      color: #991b1b !important;
+    }
+    .order-notice--cancelled {
+      background: #fef2f2 !important;
+      border-color: #fca5a5 !important;
+      color: #991b1b !important;
+    }
+    .order-notice--cancelled .order-notice-text {
+      color: #991b1b !important;
+    }
+    .order-notice--success {
+      background: #f0fdf4 !important;
+      border-color: #bbf7d0 !important;
+      color: #166534 !important;
+    }
+    .order-notice--success .order-notice-text {
+      color: #166534 !important;
+    }
     .order-notice-icon {
       font-size: 1.25rem;
       line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
     }
     .order-notice-text {
       font-size: 0.85rem;
@@ -807,8 +906,9 @@ if (strpos($firstItemImg, 'http') !== 0) {
       </div>
 
       <div class="order-meta-row">
-        <div class="order-date" id="order-date-display">
-          📅 Pedido realizado em <strong id="order-date-text"><?= date('d/m/Y \à\s H:i', strtotime($createdAt)) ?></strong>
+        <div class="order-date" id="order-date-display" style="display:inline-flex; align-items:center; gap:6px;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span>Pedido realizado em <strong id="order-date-text"><?= date('d/m/Y \à\s H:i', strtotime($createdAt)) ?></strong></span>
         </div>
         <div class="order-total-preview">
           <span class="order-total-label">Total do Pedido</span>
@@ -816,32 +916,62 @@ if (strpos($firstItemImg, 'http') !== 0) {
         </div>
       </div>
 
-      <div class="order-notice">
-        <span class="order-notice-icon">💬</span>
-        <p class="order-notice-text">
-          <strong>Comprovante salvo com sucesso!</strong> Tanto você quanto nossa equipe de atendimento na NT Eleganz podem consultar este comprovante para conferir as peças, tamanhos, cores e fotos de alta resolução.
+      <div class="order-notice <?= htmlspecialchars($statusInfo['noticeClass'] ?? '', ENT_QUOTES, 'UTF-8') ?>" id="order-notice-box">
+        <span class="order-notice-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+        </span>
+        <p class="order-notice-text" id="order-notice-text">
+          <strong><?= htmlspecialchars($statusInfo['noticeTitle'] ?? 'Aviso do Pedido', ENT_QUOTES, 'UTF-8') ?>:</strong> <?= htmlspecialchars($statusInfo['noticeText'] ?? '', ENT_QUOTES, 'UTF-8') ?>
         </p>
       </div>
 
       <!-- Timeline de Acompanhamento -->
-      <div class="timeline">
-        <div class="timeline-step completed">
-          <div class="timeline-circle">1</div>
-          <div class="timeline-label">Pedido Registrado</div>
+      <?php if ($canonicalStatus === 'reembolsado'): ?>
+        <div class="timeline" id="order-timeline" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="timeline-step completed">
+            <div class="timeline-circle">1</div>
+            <div class="timeline-label">Pedido Registrado</div>
+          </div>
+          <div class="timeline-step active">
+            <div class="timeline-circle" style="background:#dc2626; color:#ffffff;">X</div>
+            <div class="timeline-label" style="color:#dc2626; font-weight:700;">Reembolsado / Estornado</div>
+          </div>
         </div>
-        <div class="timeline-step <?= in_array($status, ['novo', 'pendente']) ? 'active' : 'completed' ?>">
-          <div class="timeline-circle">2</div>
-          <div class="timeline-label">Confirmação & Estoque</div>
+      <?php elseif ($canonicalStatus === 'cancelado'): ?>
+        <div class="timeline" id="order-timeline" style="grid-template-columns: repeat(2, 1fr);">
+          <div class="timeline-step completed">
+            <div class="timeline-circle">1</div>
+            <div class="timeline-label">Pedido Registrado</div>
+          </div>
+          <div class="timeline-step active">
+            <div class="timeline-circle" style="background:#b91c1c; color:#ffffff;">X</div>
+            <div class="timeline-label" style="color:#b91c1c; font-weight:700;">Pedido Cancelado</div>
+          </div>
         </div>
-        <div class="timeline-step <?= in_array($status, ['aprovado', 'pago', 'preparando', 'enviado', 'entregue']) ? 'completed' : '' ?>">
-          <div class="timeline-circle">3</div>
-          <div class="timeline-label">Pagamento</div>
+      <?php else: ?>
+        <div class="timeline" id="order-timeline">
+          <div class="timeline-step completed">
+            <div class="timeline-circle">1</div>
+            <div class="timeline-label">Pedido Registrado</div>
+          </div>
+          <div class="timeline-step <?= in_array($canonicalStatus, ['novo', 'pendente']) ? 'active' : 'completed' ?>">
+            <div class="timeline-circle">2</div>
+            <div class="timeline-label">Confirmação & Estoque</div>
+          </div>
+          <div class="timeline-step <?= in_array($canonicalStatus, ['pago', 'preparando', 'enviado', 'entregue']) ? 'completed' : '' ?>">
+            <div class="timeline-circle">3</div>
+            <div class="timeline-label">Pagamento</div>
+          </div>
+          <div class="timeline-step <?= in_array($canonicalStatus, ['enviado', 'entregue']) ? 'completed' : '' ?>">
+            <div class="timeline-circle">4</div>
+            <div class="timeline-label">Envio & Rastreio</div>
+          </div>
         </div>
-        <div class="timeline-step <?= in_array($status, ['enviado', 'entregue']) ? 'completed' : '' ?>">
-          <div class="timeline-circle">4</div>
-          <div class="timeline-label">Envio & Rastreio</div>
-        </div>
-      </div>
+      <?php endif; ?>
     </div>
 
     <!-- Card 2: Lista Detalhada de Itens -->
@@ -868,7 +998,7 @@ if (strpos($firstItemImg, 'http') !== 0) {
             <div class="item-card">
               <div class="item-thumb-wrapper" onclick="openLightbox('<?= htmlspecialchars($itemImg, ENT_QUOTES, 'UTF-8') ?>')">
                 <img src="<?= htmlspecialchars($itemImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= $itemName ?>" loading="lazy" />
-                <span class="item-thumb-zoom">🔍 Zoom</span>
+                <span class="item-thumb-zoom">Ver Foto</span>
               </div>
               <div class="item-info">
                 <div>
@@ -893,7 +1023,7 @@ if (strpos($firstItemImg, 'http') !== 0) {
           <?php endforeach; ?>
         <?php else: ?>
           <div style="text-align:center; padding: 30px; color: var(--text-muted);" id="loading-state">
-            <div style="font-size: 28px; margin-bottom: 8px;">⏳</div>
+            <div style="width:24px; height:24px; border:2px solid #ccc; border-top-color:#000; border-radius:50%; animation:spin 1s linear infinite; margin:0 auto 8px;"></div>
             <p>Carregando detalhes do pedido...</p>
           </div>
         <?php endif; ?>
@@ -1163,19 +1293,110 @@ if (strpos($firstItemImg, 'http') !== 0) {
       if (!order) return;
       
       const code = order.code || currentDisplayCode;
-      document.getElementById('order-code-display').textContent = code;
+      const codeEl = document.getElementById('order-code-display');
+      if (codeEl) codeEl.textContent = code;
       
       if (order.createdAt) {
         try {
           const d = new Date(order.createdAt);
-          document.getElementById('order-date-text').textContent = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          const dateEl = document.getElementById('order-date-text');
+          if (dateEl) {
+            dateEl.textContent = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          }
         } catch(e) {}
       }
 
-      if (order.value) {
-        document.getElementById('order-total-preview-val').textContent = order.value;
-        document.getElementById('summary-subtotal').textContent = order.value;
-        document.getElementById('summary-total').textContent = order.value;
+      if (order.value || order.formattedTotalPaid) {
+        const val = order.formattedTotalPaid || order.value;
+        const totalPrevEl = document.getElementById('order-total-preview-val');
+        const subtotalEl = document.getElementById('summary-subtotal');
+        const totalEl = document.getElementById('summary-total');
+        if (totalPrevEl) totalPrevEl.textContent = val;
+        if (subtotalEl && !order.subtotal) subtotalEl.textContent = val;
+        if (totalEl) totalEl.textContent = val;
+      }
+
+      // Atualização em tempo real do Status Real (Reembolsado, Cancelado, Pago, etc.)
+      const rawS = String(order.status || '').toLowerCase().trim();
+      const ps = String(order.paymentStatus || '').toLowerCase().trim();
+      let canon = 'novo';
+      if (['refunded', 'reembolsado', 'estornado'].includes(rawS) || ['refunded', 'reembolsado', 'estornado'].includes(ps)) {
+        canon = 'reembolsado';
+      } else if (['cancelado', 'cancelled', 'rejected'].includes(rawS) || ['cancelled', 'rejected'].includes(ps)) {
+        canon = 'cancelado';
+      } else if (['pago', 'paid', 'approved', 'aprovado', 'confirmado'].includes(rawS) || ['approved', 'paid'].includes(ps)) {
+        canon = 'pago';
+      } else if (['preparando', 'em_separacao', 'separacao'].includes(rawS)) {
+        canon = 'preparando';
+      } else if (['enviado', 'shipped', 'a_caminho'].includes(rawS)) {
+        canon = 'enviado';
+      } else if (['entregue', 'delivered'].includes(rawS)) {
+        canon = 'entregue';
+      } else if (['pendente', 'pending', 'aguardando'].includes(rawS) || ['pending', 'in_process'].includes(ps)) {
+        canon = 'pendente';
+      }
+
+      const badgeEl = document.getElementById('order-status-badge');
+      if (badgeEl) {
+        const map = {
+          reembolsado: { label: 'Reembolsado', cls: 'status-badge--refunded' },
+          cancelado: { label: 'Cancelado', cls: 'status-badge--danger' },
+          pago: { label: 'Pagamento Aprovado', cls: 'status-badge--success' },
+          preparando: { label: 'Em Separação', cls: 'status-badge--info' },
+          enviado: { label: 'Enviado / A Caminho', cls: 'status-badge--purple' },
+          entregue: { label: 'Entregue', cls: 'status-badge--success' },
+          pendente: { label: 'Aguardando Pagamento', cls: 'status-badge--pending' },
+          novo: { label: 'Aguardando Atendimento', cls: 'status-badge--pending' }
+        };
+        const def = map[canon] || map.novo;
+        badgeEl.className = 'status-badge ' + def.cls;
+        badgeEl.textContent = def.label;
+      }
+
+      // Atualiza Banner de Aviso
+      const noticeBox = document.getElementById('order-notice-box');
+      const noticeText = document.getElementById('order-notice-text');
+      if (noticeBox && noticeText) {
+        if (canon === 'reembolsado') {
+          noticeBox.className = 'order-notice order-notice--refunded';
+          noticeText.innerHTML = '<strong>Pedido Reembolsado:</strong> O pagamento deste pedido foi cancelado e estornado integralmente ao comprador. Caso tenha alguma dúvida ou queira um novo atendimento, nossa equipe de suporte está à disposição no WhatsApp.';
+        } else if (canon === 'cancelado') {
+          noticeBox.className = 'order-notice order-notice--cancelled';
+          noticeText.innerHTML = '<strong>Pedido Cancelado:</strong> Este pedido foi cancelado. Se desejar refazer sua compra, fique à vontade para navegar em nosso catálogo ou falar com nossa equipe.';
+        } else if (canon === 'pago') {
+          noticeBox.className = 'order-notice order-notice--success';
+          noticeText.innerHTML = '<strong>Pagamento Aprovado:</strong> Recebemos seu pagamento com sucesso. Seu pedido já está sendo preparado com embalagem exclusiva e seguro total de envio.';
+        }
+      }
+
+      // Atualiza Timeline
+      const timelineEl = document.getElementById('order-timeline');
+      if (timelineEl) {
+        if (canon === 'reembolsado') {
+          timelineEl.style.gridTemplateColumns = 'repeat(2, 1fr)';
+          timelineEl.innerHTML = `
+            <div class="timeline-step completed">
+              <div class="timeline-circle">1</div>
+              <div class="timeline-label">Pedido Registrado</div>
+            </div>
+            <div class="timeline-step active">
+              <div class="timeline-circle" style="background:#dc2626; color:#ffffff;">X</div>
+              <div class="timeline-label" style="color:#dc2626; font-weight:700;">Reembolsado / Estornado</div>
+            </div>
+          `;
+        } else if (canon === 'cancelado') {
+          timelineEl.style.gridTemplateColumns = 'repeat(2, 1fr)';
+          timelineEl.innerHTML = `
+            <div class="timeline-step completed">
+              <div class="timeline-circle">1</div>
+              <div class="timeline-label">Pedido Registrado</div>
+            </div>
+            <div class="timeline-step active">
+              <div class="timeline-circle" style="background:#b91c1c; color:#ffffff;">X</div>
+              <div class="timeline-label" style="color:#b91c1c; font-weight:700;">Pedido Cancelado</div>
+            </div>
+          `;
+        }
       }
 
       // Renderiza itens
@@ -1189,43 +1410,48 @@ if (strpos($firstItemImg, 'http') !== 0) {
         image: order.imageUrl || 'assets/images/banner.webp'
       }];
 
-      document.getElementById('items-count-badge').textContent = `${items.length} ${items.length === 1 ? 'item' : 'itens'}`;
+      const badgeCountEl = document.getElementById('items-count-badge');
+      if (badgeCountEl) {
+        badgeCountEl.textContent = `${items.length} ${items.length === 1 ? 'item' : 'itens'}`;
+      }
 
       const container = document.getElementById('items-container');
-      container.innerHTML = items.map(item => {
-        const brand = item.brand || 'NT Eleganz';
-        const name = item.name || 'Produto';
-        const size = item.size ? `<span class="spec-pill">Tamanho: <strong>${item.size}</strong></span>` : '';
-        const color = item.color ? `<span class="spec-pill">Cor: <strong>${item.color}</strong></span>` : '';
-        const qty = item.qty || 1;
-        const price = item.price || '';
-        let img = item.image || 'assets/images/banner.webp';
-        if (!img.startsWith('http') && !img.startsWith('/')) img = '/' + img;
+      if (container) {
+        container.innerHTML = items.map(item => {
+          const brand = item.brand || 'NT Eleganz';
+          const name = item.name || 'Produto';
+          const size = item.size ? `<span class="spec-pill">Tamanho: <strong>${item.size}</strong></span>` : '';
+          const color = item.color ? `<span class="spec-pill">Cor: <strong>${item.color}</strong></span>` : '';
+          const qty = item.qty || 1;
+          const price = item.price || '';
+          let img = item.image || 'assets/images/banner.webp';
+          if (!img.startsWith('http') && !img.startsWith('/')) img = '/' + img;
 
-        return `
-          <div class="item-card">
-            <div class="item-thumb-wrapper" onclick="openLightbox('${img}')">
-              <img src="${img}" alt="${name}" loading="lazy" />
-              <span class="item-thumb-zoom">🔍 Zoom</span>
-            </div>
-            <div class="item-info">
-              <div>
-                <div class="item-brand">${brand}</div>
-                <h3 class="item-name">${name}</h3>
-                <div class="item-specs">
-                  ${size}
-                  ${color}
-                  <span class="spec-pill">Qtd: <strong>${qty} un</strong></span>
+          return `
+            <div class="item-card">
+              <div class="item-thumb-wrapper" onclick="openLightbox('${img}')">
+                <img src="${img}" alt="${name}" loading="lazy" />
+                <span class="item-thumb-zoom">Ver Foto</span>
+              </div>
+              <div class="item-info">
+                <div>
+                  <div class="item-brand">${brand}</div>
+                  <h3 class="item-name">${name}</h3>
+                  <div class="item-specs">
+                    ${size}
+                    ${color}
+                    <span class="spec-pill">Qtd: <strong>${qty} un</strong></span>
+                  </div>
+                </div>
+                <div class="item-price-row">
+                  <span class="item-qty-tag">${qty}x ${price}</span>
+                  <span class="item-price-val">${price}</span>
                 </div>
               </div>
-              <div class="item-price-row">
-                <span class="item-qty-tag">${qty}x ${price}</span>
-                <span class="item-price-val">${price}</span>
-              </div>
             </div>
-          </div>
-        `;
-      }).join('');
+          `;
+        }).join('');
+      }
     }
 
     document.addEventListener('DOMContentLoaded', hydrateFromClient);

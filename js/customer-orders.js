@@ -35,11 +35,22 @@
   function getStatusBadge(status) {
     const s = String(status || 'novo').toLowerCase();
     switch (s) {
+      case 'reembolsado':
+      case 'refunded':
+      case 'estornado':
+        return `
+          <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;padding:4px 9px;border-radius:6px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:5px;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            Reembolsado
+          </span>`;
       case 'confirmado':
+      case 'pago':
+      case 'paid':
+      case 'aprovado':
         return `
           <span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:4px 9px;border-radius:6px;font-size:0.75rem;font-weight:600;display:inline-flex;align-items:center;gap:5px;">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-            Confirmado
+            Pagamento Aprovado
           </span>`;
       case 'enviado':
         return `
