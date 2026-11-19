@@ -475,7 +475,9 @@
     }
     const sizes = Array.isArray(product.sizes) ? product.sizes.filter(Boolean) : [];
     if (sizes.length) lines.push(`Tamanhos: ${sizes.join(', ')}`);
-    lines.push('', `Ver a peça: ${origin}/products/?id=${encodeURIComponent(product.id || '')}`);
+    const cleanSlug = typeof getProductCleanSlug === 'function' ? getProductCleanSlug(product, state.products || []) : (product.slug || product.id || '');
+    const productUrl = cleanSlug ? `${origin}/products/?p=${encodeURIComponent(cleanSlug)}` : `${origin}/products/?id=${encodeURIComponent(product.id || '')}`;
+    lines.push('', `Ver a peça: ${productUrl}`);
     lines.push(`Entre na Área VIP com seu @ e sua senha para garantir o benefício: ${origin}/vip/`);
     return lines.join('\n');
   }

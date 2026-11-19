@@ -14,14 +14,14 @@
   <meta property="og:title" content="Produto | NT Eleganz" />
   <meta property="og:description" content="Compre grifes originais na NT Eleganz. Pedido via WhatsApp." />
   <meta property="og:url" content="/products/" />
-  <meta property="og:image" content="/assets/images/banner.webp" />
+  <meta property="og:image" content="https://nteleganz.com.br/assets/images/banner.webp" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Produto | NT Eleganz" />
   <meta name="twitter:description" content="Compre grifes originais na NT Eleganz. Pedido via WhatsApp." />
   <link rel="icon" type="image/webp" href="assets/images/logonz.webp?v=20260930" />
   <link rel="apple-touch-icon" href="assets/images/logonz-400.webp" />
   <link rel="manifest" href="/manifest.json" />
-  <meta name="twitter:image" content="/assets/images/banner.webp" />
+  <meta name="twitter:image" content="https://nteleganz.com.br/assets/images/banner.webp" />
   <script id="product-schema" type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Produto NT Eleganz","description":"Compre grifes originais na NT Eleganz.","brand":{"@type":"Brand","name":"NT Eleganz"},"offers":{"@type":"Offer","url":"/products/","priceCurrency":"BRL","availability":"https://schema.org/InStock"}}</script>
 
 
@@ -415,6 +415,16 @@
             </svg>
             Pedir pelo WhatsApp
           </button>
+          <button id="share-product-btn" type="button" class="btn btn-outline btn-lg" style="width: 100%; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 13px; padding: 13px 20px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border, #e2e8f0); background: #ffffff; color: var(--text-primary, #0f172a); transition: all 0.2s ease;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="18" cy="5" r="3"></circle>
+              <circle cx="6" cy="12" r="3"></circle>
+              <circle cx="18" cy="19" r="3"></circle>
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+            </svg>
+            <span id="share-product-btn-text">Compartilhar Peça</span>
+          </button>
         </div>
 
         <!-- Meta -->
@@ -639,6 +649,7 @@
     const description = product.desc || `${product.name}, da ${product.brand}. Produto original e autenticado pela NT Eleganz, com atendimento via WhatsApp.`;
     const image = product.image || product.images?.[0] || '/assets/images/banner.webp';
     const cleanSlug = window.ntWpp?.getCleanSlug ? window.ntWpp.getCleanSlug(product, window.NT_PRODUCTS) : (product.slug || product.id);
+    const photoUrl = window.ntWpp?.getProductCleanPhotoUrl ? window.ntWpp.getProductCleanPhotoUrl(product) : new URL(image, window.location.origin).href;
     const canonical = `${window.location.origin}/products/?p=${encodeURIComponent(cleanSlug)}`;
     const setMeta = (selector, attribute, value) => {
       const element = document.querySelector(selector);
@@ -650,10 +661,11 @@
     setMeta('meta[property="og:title"]', 'content', title);
     setMeta('meta[property="og:description"]', 'content', description);
     setMeta('meta[property="og:url"]', 'content', canonical);
-    setMeta('meta[property="og:image"]', 'content', new URL(image, window.location.origin).href);
+    setMeta('meta[property="og:image"]', 'content', photoUrl);
+    setMeta('meta[property="og:image:secure_url"]', 'content', photoUrl);
     setMeta('meta[name="twitter:title"]', 'content', title);
     setMeta('meta[name="twitter:description"]', 'content', description);
-    setMeta('meta[name="twitter:image"]', 'content', new URL(image, window.location.origin).href);
+    setMeta('meta[name="twitter:image"]', 'content', photoUrl);
 
     const price = String(product.price || '').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3}(?:\D|$))/g, '').replace(',', '.');
     const schema = {
@@ -661,7 +673,7 @@
       '@type': 'Product',
       name: product.name,
       description,
-      image: new URL(image, window.location.origin).href,
+      image: photoUrl,
       brand: { '@type': 'Brand', name: product.brand },
       offers: {
         '@type': 'Offer',
@@ -1030,6 +1042,50 @@
       buyBtn.onclick = () => {
         const productForOrder = vipPricing ? { ...currentProduct, price: vipPricing.price, vipPricing: true } : currentProduct;
         window.ntWpp?.orderProduct(productForOrder, selectedSize, selectedColor, selectedQty);
+      };
+    }
+    const shareBtn = document.getElementById('share-product-btn');
+    if (shareBtn) {
+      shareBtn.onclick = async () => {
+        if (!currentProduct) return;
+        const cleanSlug = window.ntWpp?.getCleanSlug ? window.ntWpp.getCleanSlug(currentProduct, window.NT_PRODUCTS) : (currentProduct.slug || currentProduct.id);
+        const shareUrl = `${window.location.origin}/products/?p=${encodeURIComponent(cleanSlug)}`;
+        const shareTitle = `${currentProduct.brand} — ${currentProduct.name} | NT Eleganz`;
+        const shareText = `Confira ${currentProduct.name} (${currentProduct.brand}) na NT Eleganz:`;
+
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: shareTitle,
+              text: shareText,
+              url: shareUrl
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+        }
+
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(shareUrl);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = shareUrl;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          const textSpan = document.getElementById('share-product-btn-text');
+          if (textSpan) {
+            const orig = textSpan.textContent;
+            textSpan.textContent = 'Link Copiado!';
+            setTimeout(() => { textSpan.textContent = orig; }, 2500);
+          }
+        } catch (_) {}
       };
     }
   }

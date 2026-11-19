@@ -3,12 +3,26 @@
 // Permite acessar a foto da peça por slug limpo: /foto/camiseta-polo-bear-rl-grey-g.jpg ou /foto/?p=...
 require_once __DIR__ . '/../api/lib/image_store.php';
 
-$productQuery = isset($_GET['p']) ? trim((string)$_GET['p']) : (isset($_GET['slug']) ? trim((string)$_GET['slug']) : (isset($_GET['id']) ? trim((string)$_GET['id']) : ''));
+$productQuery = '';
+if (!empty($_GET['p'])) {
+    $productQuery = trim((string)$_GET['p']);
+} elseif (!empty($_GET['id'])) {
+    $productQuery = trim((string)$_GET['id']);
+} elseif (!empty($_GET['slug'])) {
+    $productQuery = trim((string)$_GET['slug']);
+} elseif (!empty($_GET['product'])) {
+    $productQuery = trim((string)$_GET['product']);
+} elseif (!empty($_GET['code'])) {
+    $productQuery = trim((string)$_GET['code']);
+}
 
 if ($productQuery === '') {
     $uriPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
     if (preg_match('#/foto/([^/?]+)#', $uriPath, $m)) {
-        $productQuery = trim($m[1]);
+        $c = trim($m[1]);
+        if (!in_array($c, ['index.php', 'index.html'], true)) {
+            $productQuery = $c;
+        }
     }
 }
 
@@ -106,6 +120,36 @@ if (!$product) {
         if ($pSlug !== '' && in_array($pSlug, $candidates, true)) {
             $product = $p;
             break;
+        }
+    }
+}
+
+// Fallback na VPS se não encontrou localmente
+if (!$product) {
+    $ch = curl_init('https://137-131-233-254.sslip.io/nteleganz/api/products');
+    if ($ch) {
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Accept: application/json']);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 2);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 3);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+        $res = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($res !== false && $httpCode >= 200 && $httpCode < 400) {
+            $vpsData = @json_decode($res, true);
+            if (is_array($vpsData) && isset($vpsData['products']) && is_array($vpsData['products'])) {
+                $products = $vpsData['products'];
+                foreach ($products as $p) {
+                    $pId = strtolower((string)($p['id'] ?? ''));
+                    if (in_array($pId, $candidates, true)) { $product = $p; break; }
+                    $pClean = getProductCleanSlug($p, $products);
+                    if (in_array($pClean, $candidates, true)) { $product = $p; break; }
+                    $pSlug = isset($p['slug']) ? strtolower((string)$p['slug']) : '';
+                    if ($pSlug !== '' && in_array($pSlug, $candidates, true)) { $product = $p; break; }
+                }
+            }
         }
     }
 }
