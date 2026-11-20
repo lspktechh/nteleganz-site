@@ -5724,9 +5724,9 @@
     } catch (e) {
       console.warn('Erro ao carregar métodos de frete:', e);
       adminShippingMethods = [
-        { id: 'sedex', name: 'Sedex Express (Seguro Especial Incluso)', price: 38.0, deadline: '2 a 4 dias úteis', freeAbove: 1000, active: true },
-        { id: 'pac', name: 'Standard Nobre (PAC)', price: 22.0, deadline: '5 a 8 dias úteis', freeAbove: 600, active: true },
-        { id: 'concierge', name: 'Entrega Concierge / Agendamento VIP', price: 60.0, deadline: 'Até 24h ou agendado', freeAbove: null, active: true }
+        { id: 'minipac', name: 'Mini Pac', price: 30.0, deadline: '10 a 15 dias úteis', freeAbove: null, active: true, singleItemOnly: true },
+        { id: 'pac', name: 'PAC', price: 60.0, deadline: '8 a 12 dias úteis', freeAbove: null, active: true, singleItemOnly: false },
+        { id: 'sedex', name: 'Sedex Express', price: 85.0, deadline: '2 a 6 dias úteis', freeAbove: null, active: true, singleItemOnly: false }
       ];
     }
     renderAdminShippingMethods();

@@ -67,10 +67,10 @@ function readShippingMethods(): array {
 }
 
 function saveShippingMethods(array $methods): bool {
-    return nte_live_write(
-        SHIPPING_FILE,
-        json_encode($methods, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-    );
+    $encoded = json_encode($methods, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $okLive = nte_live_write(SHIPPING_FILE, $encoded);
+    $okBase = @file_put_contents(SHIPPING_FILE, $encoded) !== false;
+    return $okLive || $okBase;
 }
 
 function nte_strip_emojis(string $str): string {

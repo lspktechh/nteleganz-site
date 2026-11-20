@@ -414,13 +414,16 @@
       } else {
         // Fallback padrão
         shippingMethods = [
-          { id: 'sedex', name: 'Sedex Express (Seguro Especial Incluso)', deadline: '2 a 4 dias úteis', price: 0, freeAbove: 0 },
-          { id: 'pac', name: 'Standard Nobre (PAC)', deadline: '5 a 8 dias úteis', price: 0, freeAbove: 0 }
+          { id: 'minipac', name: 'Mini Pac', deadline: '10 a 15 dias úteis', price: 30, freeAbove: null, singleItemOnly: true },
+          { id: 'pac', name: 'PAC', deadline: '8 a 12 dias úteis', price: 60, freeAbove: null },
+          { id: 'sedex', name: 'Sedex Express', deadline: '2 a 6 dias úteis', price: 85, freeAbove: null }
         ];
       }
     } catch (e) {
       shippingMethods = [
-        { id: 'sedex', name: 'Sedex Express (Seguro Especial Incluso)', deadline: '2 a 4 dias úteis', price: 0, freeAbove: 0 }
+        { id: 'minipac', name: 'Mini Pac', deadline: '10 a 15 dias úteis', price: 30, freeAbove: null, singleItemOnly: true },
+        { id: 'pac', name: 'PAC', deadline: '8 a 12 dias úteis', price: 60, freeAbove: null },
+        { id: 'sedex', name: 'Sedex Express', deadline: '2 a 6 dias úteis', price: 85, freeAbove: null }
       ];
     }
     renderShippingMethods();
@@ -1462,6 +1465,11 @@
     }
     if (codeInput && data.qrCode) {
       codeInput.value = data.qrCode;
+    }
+
+    const amountDisplay = document.getElementById('chk-pix-amount-display');
+    if (amountDisplay) {
+      amountDisplay.textContent = data.total || fmtMoney(getFinalTotalNumber());
     }
 
     // Inicia cronômetro regressivo (15 minutos)

@@ -100,6 +100,12 @@ function getCatalogProductsMap(): array {
 }
 
 function getOfficialShippingMethods(): array {
+    $liveFile = __DIR__ . '/../data/shipping_methods.live.json';
+    if (file_exists($liveFile)) {
+        $raw = @file_get_contents($liveFile);
+        $data = $raw ? @json_decode($raw, true) : null;
+        if (is_array($data) && !empty($data)) return $data;
+    }
     $shippingMethodsFile = __DIR__ . '/../data/shipping_methods.json';
     if (!file_exists($shippingMethodsFile)) return [];
     $raw = @file_get_contents($shippingMethodsFile);
@@ -631,12 +637,42 @@ $items = $validatedItems;
 $effectiveShipping = 0.0;
 if (is_array($shipping)) {
     $officialMethods = getOfficialShippingMethods();
-    $shipId = (string)($shipping['id'] ?? '');
+    $shipId = strtolower(trim((string)($shipping['id'] ?? '')));
+    $shipName = strtolower(trim((string)($shipping['name'] ?? '')));
     $matchedMethod = null;
+
+    // 1. Procura método que case ID e Nome simultaneamente
     foreach ($officialMethods as $m) {
-        if (($m['id'] ?? '') === $shipId && !empty($m['active'])) {
+        if (empty($m['active'])) continue;
+        $mId = strtolower(trim((string)($m['id'] ?? '')));
+        $mName = strtolower(trim((string)($m['name'] ?? '')));
+        if ($shipId !== '' && $mId === $shipId && ($shipName === '' || $mName === $shipName || strpos($shipName, $mName) !== false || strpos($mName, $shipName) !== false)) {
             $matchedMethod = $m;
             break;
+        }
+    }
+
+    // 2. Se não casou ID+Nome, prioriza busca pelo Nome do método exibido no checkout
+    if (!$matchedMethod && $shipName !== '') {
+        foreach ($officialMethods as $m) {
+            if (empty($m['active'])) continue;
+            $mName = strtolower(trim((string)($m['name'] ?? '')));
+            if ($mName === $shipName || strpos($shipName, $mName) !== false || strpos($mName, $shipName) !== false) {
+                $matchedMethod = $m;
+                break;
+            }
+        }
+    }
+
+    // 3. Fallback de busca por ID
+    if (!$matchedMethod && $shipId !== '') {
+        foreach ($officialMethods as $m) {
+            if (empty($m['active'])) continue;
+            $mId = strtolower(trim((string)($m['id'] ?? '')));
+            if ($mId === $shipId) {
+                $matchedMethod = $m;
+                break;
+            }
         }
     }
 
