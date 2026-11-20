@@ -56,3 +56,6 @@ data/orders.json
 data/abandoned_checkouts.json
 data/admin_sessions.json
 data/logs/
+
+# Documentação interna de deploy (contém dados de acesso SSH) — NUNCA versionar
+DEPLOY-SSH-HOSTINGER.md
