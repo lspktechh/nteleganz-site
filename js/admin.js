@@ -2673,7 +2673,7 @@
         </td>
         <td>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span style="font-weight:600; color:var(--text-primary); font-size:13px; line-height:1.2;">${escHtml(displayClient)}</span>
+            <span style="font-weight:600; color:var(--text-primary); font-size:13px; line-height:1.2; max-width:130px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escHtml(displayClient)}">${escHtml(displayClient)}</span>
             ${payStatusBadge}
           </div>
           <div style="display:flex; align-items:center; gap:5px; margin-top:4px; flex-wrap:wrap;">

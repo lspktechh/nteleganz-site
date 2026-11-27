@@ -987,50 +987,73 @@ input, select, textarea { font-family: inherit; }
 
 /* Regras de 7 Colunas para Desktop (>= 769px) */
 @media (min-width: 769px) {
+  #panel-pedidos .table-responsive {
+    overflow-x: hidden !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  #panel-pedidos .data-table {
+    table-layout: fixed !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  #panel-pedidos .data-table th,
+  #panel-pedidos .data-table td {
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+  }
+
   #panel-pedidos .data-table th:nth-child(1),
   #panel-pedidos .data-table td:nth-child(1) {
-    width: 12%;
-    min-width: 95px;
-    white-space: nowrap;
+    width: 10% !important;
+    min-width: 0 !important;
+    padding: 10px 6px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(2),
   #panel-pedidos .data-table td:nth-child(2) {
-    width: 22%;
-    min-width: 165px;
+    width: 18.5% !important;
+    min-width: 0 !important;
+    padding: 10px 8px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(3),
   #panel-pedidos .data-table td:nth-child(3) {
-    width: 26%;
-    min-width: 195px;
+    width: 26% !important;
+    min-width: 0 !important;
+    padding: 10px 8px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(4),
   #panel-pedidos .data-table td:nth-child(4) {
-    width: 11%;
-    min-width: 95px;
-    white-space: nowrap;
+    width: 10% !important;
+    min-width: 0 !important;
+    padding: 10px 6px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(5),
   #panel-pedidos .data-table td:nth-child(5) {
-    width: 11%;
-    min-width: 105px;
+    width: 9.5% !important;
+    min-width: 0 !important;
+    padding: 10px 4px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(6),
   #panel-pedidos .data-table td:nth-child(6) {
-    width: 11%;
-    min-width: 115px;
-    white-space: nowrap;
+    width: 10% !important;
+    min-width: 0 !important;
+    padding: 10px 6px !important;
   }
 
   #panel-pedidos .data-table th:nth-child(7),
   #panel-pedidos .data-table td:nth-child(7) {
-    width: 7%;
-    min-width: 125px;
-    text-align: right;
+    width: 16% !important;
+    min-width: 0 !important;
+    padding: 8px 6px !important;
+    text-align: right !important;
   }
 
   /* Grid e Botoes de Acoes no Desktop */
@@ -1038,28 +1061,23 @@ input, select, textarea { font-family: inherit; }
     display: inline-grid !important;
     gap: 4px !important;
     width: 100% !important;
-    max-width: 125px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
     vertical-align: middle !important;
   }
 
   .order-actions-cell.has-4-actions {
-    grid-template-columns: repeat(2, 1fr) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .order-actions-cell.has-2-actions {
-    display: inline-flex !important;
-    gap: 4px !important;
-    max-width: 125px !important;
-  }
-
-  .order-actions-cell.has-2-actions .order-btn {
-    flex: 1 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
   .order-actions-cell .order-btn {
     height: 25px !important;
-    padding: 0 5px !important;
-    font-size: 11px !important;
+    padding: 0 4px !important;
+    font-size: 10.5px !important;
     font-weight: 600 !important;
     border-radius: 5px !important;
     display: inline-flex !important;
@@ -1071,6 +1089,16 @@ input, select, textarea { font-family: inherit; }
     transition: all 0.15s ease !important;
     box-sizing: border-box !important;
     width: 100% !important;
+  }
+
+  .order-actions-cell .order-btn svg {
+    flex-shrink: 0 !important;
+    width: 11px !important;
+    height: 11px !important;
+  }
+
+  .order-actions-cell .order-btn span {
+    white-space: nowrap !important;
   }
 }
 
