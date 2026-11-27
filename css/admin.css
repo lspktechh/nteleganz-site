@@ -946,8 +946,179 @@ input, select, textarea { font-family: inherit; }
   box-sizing: border-box;
 }
 
+#panel-pedidos .table-responsive {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 #panel-pedidos .data-table {
+  width: 100%;
   min-width: 960px;
+  border-collapse: collapse;
+}
+
+#panel-pedidos .data-table th,
+#panel-pedidos .data-table td {
+  padding: 8px 6px;
+  vertical-align: middle;
+}
+
+/* Colunas especificas da tabela de Gestao de Pedidos */
+#panel-pedidos .data-table th:nth-child(1),
+#panel-pedidos .data-table td:nth-child(1) {
+  width: 76px;
+  max-width: 80px;
+  white-space: nowrap;
+}
+
+#panel-pedidos .data-table th:nth-child(2),
+#panel-pedidos .data-table td:nth-child(2) {
+  width: 76px;
+  max-width: 80px;
+  white-space: nowrap;
+}
+
+#panel-pedidos .data-table th:nth-child(3),
+#panel-pedidos .data-table td:nth-child(3) {
+  width: 44px;
+  max-width: 46px;
+  padding-left: 2px;
+  padding-right: 2px;
+  text-align: center;
+}
+
+#panel-pedidos .data-table th:nth-child(4),
+#panel-pedidos .data-table td:nth-child(4) {
+  min-width: 130px;
+  max-width: 155px;
+}
+
+#panel-pedidos .data-table th:nth-child(5),
+#panel-pedidos .data-table td:nth-child(5) {
+  min-width: 140px;
+  max-width: 175px;
+}
+
+#panel-pedidos .data-table th:nth-child(6),
+#panel-pedidos .data-table td:nth-child(6) {
+  width: 70px;
+  max-width: 78px;
+  font-size: 11px;
+}
+
+#panel-pedidos .data-table th:nth-child(7),
+#panel-pedidos .data-table td:nth-child(7) {
+  width: 80px;
+  max-width: 86px;
+  white-space: nowrap;
+}
+
+#panel-pedidos .data-table th:nth-child(8),
+#panel-pedidos .data-table td:nth-child(8) {
+  width: 92px;
+  max-width: 98px;
+}
+
+#panel-pedidos .data-table th:nth-child(9),
+#panel-pedidos .data-table td:nth-child(9) {
+  width: 80px;
+  max-width: 86px;
+  white-space: nowrap;
+}
+
+#panel-pedidos .data-table th:nth-child(10),
+#panel-pedidos .data-table td:nth-child(10) {
+  width: 156px;
+  max-width: 160px;
+  min-width: 150px;
+  padding: 6px 4px;
+}
+
+/* Grid de Acoes Compacto em 2x2 para a Tabela de Pedidos */
+.order-actions-cell {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 4px !important;
+  width: 100% !important;
+  max-width: 154px !important;
+  box-sizing: border-box !important;
+}
+
+.order-actions-cell.has-2-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  max-width: 154px !important;
+}
+
+.order-actions-cell .order-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 4px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  border-radius: 5px !important;
+  white-space: nowrap !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  transition: all 0.15s ease !important;
+}
+
+.order-actions-cell .order-btn svg {
+  flex-shrink: 0 !important;
+}
+
+.order-actions-cell .order-btn-view {
+  background: var(--bg-hover, #f1f5f9) !important;
+  color: var(--text-primary, #1e293b) !important;
+  border: 1px solid var(--border, #cbd5e1) !important;
+}
+.order-actions-cell .order-btn-view:hover {
+  background: #e2e8f0 !important;
+}
+
+.order-actions-cell .order-btn-label {
+  background: #0f172a !important;
+  color: #ffffff !important;
+  border: 1px solid #0f172a !important;
+}
+.order-actions-cell .order-btn-label:hover {
+  background: #1e293b !important;
+}
+
+.order-actions-cell .order-btn-send {
+  background: #166534 !important;
+  color: #ffffff !important;
+  border: 1px solid #14532d !important;
+}
+.order-actions-cell .order-btn-send:hover {
+  background: #15803d !important;
+}
+
+.order-actions-cell .order-btn-shipped {
+  background: rgba(124, 58, 237, 0.12) !important;
+  color: #7c3aed !important;
+  border: 1px solid rgba(124, 58, 237, 0.35) !important;
+}
+.order-actions-cell .order-btn-shipped:hover {
+  background: rgba(124, 58, 237, 0.2) !important;
+}
+
+.order-actions-cell .order-btn-delete {
+  background: transparent !important;
+  color: #ef4444 !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+}
+.order-actions-cell .order-btn-delete:hover {
+  background: rgba(239, 68, 68, 0.1) !important;
 }
 
 #panel-meio-caminho .data-table {
@@ -1794,16 +1965,31 @@ select.form-control {
   #orders-tbody tr td:nth-child(10) {
     border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
     padding-top: 10px !important;
-  }
-  #orders-tbody tr td:nth-child(10) > div {
-    display: flex !important;
     width: 100% !important;
-    gap: 8px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
   }
+  #orders-tbody tr td:nth-child(10) > div,
+  #orders-tbody tr td:nth-child(10) .order-actions-cell {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: 8px !important;
+    box-sizing: border-box !important;
+  }
+  #orders-tbody tr td:nth-child(10) .order-btn,
   #orders-tbody tr td:nth-child(10) button {
-    flex: 1 !important;
-    justify-content: center !important;
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: calc(50% - 4px) !important;
+    max-width: 100% !important;
     height: 38px !important;
+    min-height: 38px !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    justify-content: center !important;
+    border-radius: 8px !important;
+    box-sizing: border-box !important;
   }
 
   /* ── 2. MEIO CAMINHO (#meio-caminho-tbody) ── */

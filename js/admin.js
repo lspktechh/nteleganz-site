@@ -2289,55 +2289,45 @@
     return v || '—';
   }
 
-  window.isOrderPaidOrConfirmed = isOrderPaidOrConfirmed;
-  function isOrderPaidOrConfirmed(o) {
-    if (!o) return false;
-    const s = String(o.status || '').toLowerCase().trim();
-    const ps = String(o.paymentStatus || '').toLowerCase().trim();
-    const isPaid = (
-      s === 'pago' || 
-      s === 'confirmado' || 
-      s === 'enviado' || 
-      s === 'entregue' || 
-      s === 'concluido' || 
-      s === 'em_separacao' || 
-      ps === 'approved' || 
-      ps === 'paid'
-    );
-    const isWpp = (
-      (o.channel === 'whatsapp') || 
-      (o.paymentMethod === 'whatsapp') || 
-      (o.source === 'whatsapp') || 
-      (typeof o.notes === 'string' && o.notes.includes('WhatsApp'))
-    );
-    return isPaid || isWpp;
-  }
-
-  window.isOrderEligibleForShippingLabel = isOrderEligibleForShippingLabel;
-  function isOrderEligibleForShippingLabel(o) {
+  window.isOrderPaidStrict = isOrderPaidStrict;
+  function isOrderPaidStrict(o) {
     if (!o) return false;
     const s = String(o.status || '').toLowerCase().trim();
     const ps = String(o.paymentStatus || (o.raw_data && o.raw_data.paymentStatus) || '').toLowerCase().trim();
 
-    // 1. Bloqueia estritamente status desqualificantes: reembolsados, pendentes, cancelados, contestados
+    // 1. Status que cancelam ou desqualificam pagamento (pendentes, novos, cancelados, reembolsados, recusados)
     const disqualifiedStatuses = [
       'refunded', 'reembolsado', 'estornado',
-      'cancelado', 'cancelled',
-      'pendente', 'pending', 'novo', 'aguardando',
-      'chargeback', 'contestado', 'recusado', 'rejeitado'
+      'cancelado', 'cancelled', 'rejected', 'recusado', 'rejeitado',
+      'pendente', 'pending', 'novo', 'aguardando', 'aguardando_pagamento',
+      'chargeback', 'contestado'
     ];
-    if (disqualifiedStatuses.includes(s) || disqualifiedStatuses.includes(ps)) {
+
+    // Se o status do pedido for explicitamente pendente, novo, cancelado ou reembolsado, nao e considerado pago
+    if (disqualifiedStatuses.includes(s)) {
       return false;
     }
 
-    // 2. Apenas pedidos efetivamente pagos / confirmados / em separação / enviados / entregues
-    const qualifyingOrderStatuses = ['pago', 'confirmado', 'em_separacao', 'enviado', 'entregue', 'concluido'];
-    const qualifyingPaymentStatuses = ['approved', 'paid'];
+    const paidOrderStatuses = ['pago', 'confirmado', 'em_separacao', 'enviado', 'entregue', 'concluido'];
+    const paidPaymentStatuses = ['approved', 'paid'];
 
-    const hasPaidOrderStatus = qualifyingOrderStatuses.includes(s);
-    const hasPaidPaymentStatus = qualifyingPaymentStatuses.includes(ps);
+    // Se o status do gateway for desqualificado e o status do pedido nao tiver sido alterado para pago
+    if (disqualifiedStatuses.includes(ps) && !paidOrderStatuses.includes(s)) {
+      return false;
+    }
 
-    return hasPaidOrderStatus || hasPaidPaymentStatus;
+    // Apenas pedidos com status pago ou pagamento aprovado no gateway
+    return paidOrderStatuses.includes(s) || paidPaymentStatuses.includes(ps);
+  }
+
+  window.isOrderPaidOrConfirmed = isOrderPaidStrict;
+  function isOrderPaidOrConfirmed(o) {
+    return isOrderPaidStrict(o);
+  }
+
+  window.isOrderEligibleForShippingLabel = isOrderEligibleForShippingLabel;
+  function isOrderEligibleForShippingLabel(o) {
+    return isOrderPaidStrict(o);
   }
 
   window.getGatewayStatusInfo = getGatewayStatusInfo;
@@ -2520,15 +2510,16 @@
 
       let matchStatus = true;
       if (!status || status === 'pagos') {
-        // Padrão solicitado: exibir apenas pedidos pagos / confirmados ou via WhatsApp
-        matchStatus = isOrderPaidOrConfirmed(o);
+        // Exibir apenas pedidos efetivamente pagos / confirmados / em separacao / enviados / entregues
+        matchStatus = isOrderPaidStrict(o);
       } else if (status === 'todos') {
         matchStatus = true;
       } else if (status === 'pendente') {
-        // Apenas pedidos que ainda não foram pagos (geraram Pix ou cartão pendente)
-        matchStatus = !isOrderPaidOrConfirmed(o);
+        // Apenas pedidos que ainda nao foram pagos e nao foram cancelados/reembolsados
+        const sLower = String(o.status || '').toLowerCase();
+        matchStatus = !isOrderPaidStrict(o) && !['refunded','reembolsado','estornado','cancelado','cancelled','rejected','recusado'].includes(sLower);
       } else {
-        matchStatus = (o.status === status);
+        matchStatus = (String(o.status || '').toLowerCase() === String(status).toLowerCase());
       }
 
       return matchStatus && matchChannel;
@@ -2711,33 +2702,33 @@
           </div>
           <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${dt.date}</div>
         </td>
-        <td>
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:nowrap;">
-            <button class="btn btn-secondary btn-sm" onclick="event.stopPropagation(); editOrder('${o.id}')" title="Ver / Editar Detalhes" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <td class="order-actions-td">
+          <div class="order-actions-cell ${isOrderPaidStrict(o) ? 'has-4-actions' : 'has-2-actions'}">
+            <button class="order-btn order-btn-view" onclick="event.stopPropagation(); editOrder('${o.id}')" title="Ver detalhes do pedido">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
               <span>Ver</span>
             </button>
             ${isOrderEligibleForShippingLabel(o) ? `
-              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation(); openShippingLabelModal('${escHtml(o.id)}')" title="Gerar Etiqueta da Caixa para Envio" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:#0f172a; color:#fff;">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              <button class="order-btn order-btn-label" onclick="event.stopPropagation(); openShippingLabelModal('${escHtml(o.id)}')" title="Gerar Etiqueta da Caixa para Envio">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 <span>Etiqueta</span>
               </button>
             ` : ''}
-            ${isOrderPaidOrConfirmed(o) && !['refunded','reembolsado','estornado','cancelado','cancelled'].includes(String(o.status || '').toLowerCase()) ? (
+            ${isOrderPaidStrict(o) ? (
               String(o.status || '').toLowerCase() === 'enviado' ? `
-                <button class="btn btn-sm" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Pedido já marcado como Enviado (Clique para alternar ou atualizar)" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:rgba(124, 58, 237, 0.15); color:#7c3aed; border:1px solid rgba(124, 58, 237, 0.35); font-weight:700; border-radius:6px; cursor:pointer;">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                <button class="order-btn order-btn-shipped" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Pedido ja marcado como Enviado (Clique para alternar)">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                   <span>Enviado</span>
                 </button>
               ` : `
-                <button class="btn btn-sm" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Marcar pedido como Enviado para o cliente" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:#1b793f; color:#ffffff; border:1px solid #156232; font-weight:700; border-radius:6px; cursor:pointer;">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
-                  <span>Marcar Enviado</span>
+                <button class="order-btn order-btn-send" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Marcar pedido como Enviado">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  <span>Enviar</span>
                 </button>
               `
             ) : ''}
-            <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDeleteOrder('${o.id}')" title="Excluir" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+            <button class="order-btn order-btn-delete" onclick="event.stopPropagation(); confirmDeleteOrder('${o.id}')" title="Excluir pedido">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
               <span>Excluir</span>
             </button>
           </div>
@@ -3172,6 +3163,10 @@
     const o = allOrders.find(ord => String(ord.id) === String(id) || String(ord.code) === String(id));
     if (!o) {
       alert('Pedido não encontrado.');
+      return;
+    }
+    if (!isOrderPaidStrict(o)) {
+      alert(`Atenção: Apenas pedidos com pagamento aprovado podem ser marcados como enviados.\n\nEste pedido está com status "${o.status || 'pendente'}". Confirme o pagamento antes de realizar o envio.`);
       return;
     }
     const code = o.code || ('#NTE-' + String(o.id).slice(-4).toUpperCase());
