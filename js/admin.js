@@ -2666,41 +2666,51 @@
       return `
       <tr onclick="openOrderModal('${escHtml(o.id)}')" style="cursor:pointer;" title="Clique para ver os detalhes completos do pedido">
         <td>
-          <span class="badge badge-gold" style="font-family:monospace; font-size:11px; font-weight:700; letter-spacing:0.05em;">${code}</span>
+          <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-start;">
+            <span class="badge badge-gold" style="font-family:monospace; font-size:11.5px; font-weight:700; letter-spacing:0.04em;">${code}</span>
+            ${channelBadge}
+          </div>
         </td>
-        <td>${channelBadge}</td>
-        <td>${thumbHtml}</td>
         <td>
-          <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-            <span style="font-weight:600; color:var(--text-primary); font-size:13px; line-height:1.3;">${escHtml(displayClient)}</span>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-weight:600; color:var(--text-primary); font-size:13px; line-height:1.2;">${escHtml(displayClient)}</span>
             ${payStatusBadge}
           </div>
-          <div style="display:flex; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:5px; margin-top:4px; flex-wrap:wrap;">
             ${phoneHtml}
             ${originBadge}
           </div>
         </td>
-        <td>${productDetails}</td>
-        <td>${escHtml(tamCorText)}</td>
-        <td style="color:var(--gold, #c9a84c); font-weight:600;">
+        <td>
+          <div style="display:flex; align-items:center; gap:10px;">
+            ${thumbHtml}
+            <div style="flex:1; min-width:0; line-height:1.35;">
+              ${productDetails}
+              <div style="margin-top:2px; font-size:11px; color:var(--text-muted);">
+                <span style="font-weight:600; color:var(--text-secondary);">Tam / Cor:</span> ${escHtml(tamCorText)}
+              </div>
+            </div>
+          </div>
+        </td>
+        <td style="color:var(--gold, #c9a84c); font-weight:700; font-size:13px; white-space:nowrap;">
           ${escHtml(o.formattedTotalPaid || o.value || '—')}
           ${(o.formattedInterest && o.formattedInterest !== 'R$ 0,00' && o.formattedInterest !== '0')
-            ? `<div style="font-size:10.5px; color:var(--text-muted); font-weight:400; line-height:1.2; margin-top:2px;">${o.installments ? `${o.installments}x • ` : ''}+ ${escHtml(o.formattedInterest)} juros</div>`
+            ? `<div style="font-size:10px; color:var(--text-muted); font-weight:400; line-height:1.2; margin-top:2px;">${o.installments ? `${o.installments}x • ` : ''}+ ${escHtml(o.formattedInterest)} juros</div>`
             : ''}
         </td>
         <td>
-          <select class="admin-select" style="font-size:11px; padding:4px 24px 4px 6px;" onclick="event.stopPropagation()" onchange="updateOrderStatus('${o.id}', this.value)">
+          <select class="admin-select" style="font-size:11px; font-weight:600; padding:4px 20px 4px 6px; border-radius:6px; width:100%; max-width:110px;" onclick="event.stopPropagation()" onchange="updateOrderStatus('${o.id}', this.value)">
             ${['novo','confirmado','pago','enviado','entregue','cancelado'].map(s =>
               `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s.charAt(0).toUpperCase() + s.slice(1)}</option>`
             ).join('')}
           </select>
         </td>
-        <td style="font-size:12px; white-space:nowrap;">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <span style="font-weight:700; color:var(--text-primary); font-size:13px; font-variant-numeric:tabular-nums;">${dt.time}</span>
-            ${dt.relative ? `<span class="badge" style="font-size:10px; padding:1px 6px; background:rgba(0,0,0,0.06); color:var(--text-muted); border-radius:4px; font-weight:500;">${dt.relative}</span>` : ''}
+        <td style="font-size:11.5px; white-space:nowrap;">
+          <div style="display:flex; align-items:center; gap:5px;">
+            <span style="font-weight:700; color:var(--text-primary); font-size:12px; font-variant-numeric:tabular-nums;">${dt.time}</span>
+            ${dt.relative ? `<span class="badge" style="font-size:9.5px; padding:1px 5px; background:rgba(0,0,0,0.06); color:var(--text-muted); border-radius:4px; font-weight:500;">${dt.relative}</span>` : ''}
           </div>
-          <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${dt.date}</div>
+          <div style="font-size:10.5px; color:var(--text-muted); margin-top:2px;">${dt.date}</div>
         </td>
         <td class="order-actions-td">
           <div class="order-actions-cell ${isOrderPaidStrict(o) ? 'has-4-actions' : 'has-2-actions'}">

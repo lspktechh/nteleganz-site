@@ -8,7 +8,7 @@
   <link rel="icon" type="image/webp" href="../assets/images/logonz.webp?v=20260930" />
   <link rel="apple-touch-icon" href="../assets/images/logonz-400.webp" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="../css/admin.css?v=20261127-orders-balanced-v2" />
+  <link rel="stylesheet" href="../css/admin.css?v=20261127-orders-7col-fit" />
 <script src="/js/image-compat.js" defer></script>
 <style>
 .admin-loader{position:fixed;inset:0;background:var(--bg-primary,#080808);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10000;opacity:1;transition:opacity .3s ease,visibility .3s ease;color:var(--text-primary,#f2efe9)}
@@ -567,16 +567,13 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>Código</th>
-                  <th>Canal</th>
-                  <th>Foto</th>
+                  <th>Pedido</th>
                   <th>Cliente</th>
                   <th>Produto / Itens</th>
-                  <th>Tam / Cor</th>
                   <th>Valor</th>
                   <th>Status</th>
                   <th>Data</th>
-                  <th>Ações</th>
+                  <th style="text-align:right;">Ações</th>
                 </tr>
               </thead>
               <tbody id="orders-tbody"></tbody>
@@ -2444,7 +2441,7 @@
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261127-orders-balanced-v2"></script>
+<script src="../js/admin.js?v=20261127-orders-7col-fit"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

@@ -958,13 +958,13 @@ input, select, textarea { font-family: inherit; }
 
 #panel-pedidos .data-table {
   width: 100%;
-  min-width: 1100px;
+  min-width: 0;
   border-collapse: separate;
   border-spacing: 0;
 }
 
 #panel-pedidos .data-table th {
-  padding: 13px 14px;
+  padding: 12px 12px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -976,7 +976,7 @@ input, select, textarea { font-family: inherit; }
 }
 
 #panel-pedidos .data-table td {
-  padding: 13px 14px;
+  padding: 12px 12px;
   vertical-align: middle;
   border-bottom: 1px solid rgba(0, 0, 0, 0.04);
 }
@@ -985,97 +985,87 @@ input, select, textarea { font-family: inherit; }
   background: rgba(0, 0, 0, 0.015);
 }
 
-/* Regras de Colunas exclusivas para Desktop (>= 769px) */
+/* Regras de 7 Colunas para Desktop (>= 769px) */
 @media (min-width: 769px) {
   #panel-pedidos .data-table th:nth-child(1),
   #panel-pedidos .data-table td:nth-child(1) {
+    width: 12%;
     min-width: 95px;
     white-space: nowrap;
   }
 
   #panel-pedidos .data-table th:nth-child(2),
   #panel-pedidos .data-table td:nth-child(2) {
-    min-width: 100px;
-    white-space: nowrap;
+    width: 22%;
+    min-width: 165px;
   }
 
   #panel-pedidos .data-table th:nth-child(3),
   #panel-pedidos .data-table td:nth-child(3) {
-    width: 54px;
-    min-width: 54px;
-    text-align: center;
-    padding-left: 6px;
-    padding-right: 6px;
+    width: 26%;
+    min-width: 195px;
   }
 
   #panel-pedidos .data-table th:nth-child(4),
   #panel-pedidos .data-table td:nth-child(4) {
-    min-width: 180px;
+    width: 11%;
+    min-width: 95px;
+    white-space: nowrap;
   }
 
   #panel-pedidos .data-table th:nth-child(5),
   #panel-pedidos .data-table td:nth-child(5) {
-    min-width: 200px;
+    width: 11%;
+    min-width: 105px;
   }
 
   #panel-pedidos .data-table th:nth-child(6),
   #panel-pedidos .data-table td:nth-child(6) {
-    min-width: 90px;
+    width: 11%;
+    min-width: 115px;
+    white-space: nowrap;
   }
 
   #panel-pedidos .data-table th:nth-child(7),
   #panel-pedidos .data-table td:nth-child(7) {
-    min-width: 110px;
-    white-space: nowrap;
-  }
-
-  #panel-pedidos .data-table th:nth-child(8),
-  #panel-pedidos .data-table td:nth-child(8) {
-    min-width: 120px;
-  }
-
-  #panel-pedidos .data-table th:nth-child(9),
-  #panel-pedidos .data-table td:nth-child(9) {
-    min-width: 135px;
-    white-space: nowrap;
-  }
-
-  #panel-pedidos .data-table th:nth-child(10),
-  #panel-pedidos .data-table td:nth-child(10) {
-    min-width: 175px;
-    padding-right: 18px;
+    width: 7%;
+    min-width: 125px;
+    text-align: right;
   }
 
   /* Grid e Botoes de Acoes no Desktop */
-  .order-actions-cell.has-4-actions {
-    display: grid !important;
-    grid-template-columns: repeat(2, 1fr) !important;
-    gap: 6px !important;
+  .order-actions-cell {
+    display: inline-grid !important;
+    gap: 4px !important;
     width: 100% !important;
-    max-width: 175px !important;
+    max-width: 125px !important;
+    vertical-align: middle !important;
+  }
+
+  .order-actions-cell.has-4-actions {
+    grid-template-columns: repeat(2, 1fr) !important;
   }
 
   .order-actions-cell.has-2-actions {
-    display: flex !important;
-    gap: 6px !important;
-    width: 100% !important;
-    max-width: 175px !important;
+    display: inline-flex !important;
+    gap: 4px !important;
+    max-width: 125px !important;
   }
 
   .order-actions-cell.has-2-actions .order-btn {
-    flex: 1 1 50% !important;
+    flex: 1 !important;
   }
 
   .order-actions-cell .order-btn {
-    height: 28px !important;
-    padding: 0 8px !important;
-    font-size: 11.5px !important;
+    height: 25px !important;
+    padding: 0 5px !important;
+    font-size: 11px !important;
     font-weight: 600 !important;
-    border-radius: 6px !important;
+    border-radius: 5px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    gap: 4px !important;
+    gap: 3px !important;
     white-space: nowrap !important;
     cursor: pointer !important;
     transition: all 0.15s ease !important;
@@ -1912,6 +1902,7 @@ select.form-control {
     min-width: 0 !important;
     box-sizing: border-box !important;
   }
+  /* 1. Pedido (Código e Canal) */
   #orders-tbody tr td:nth-child(1) {
     display: flex !important;
     align-items: center !important;
@@ -1920,53 +1911,33 @@ select.form-control {
     padding-bottom: 8px !important;
     width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(2) {
-    display: inline-flex !important;
+  #orders-tbody tr td:nth-child(1) > div {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
     width: 100% !important;
-    margin-top: -2px !important;
   }
-  #orders-tbody tr td:nth-child(3) {
-    float: left !important;
-    margin-right: 12px !important;
-    margin-bottom: 4px !important;
-    width: 48px !important;
-    height: 48px !important;
-  }
-  #orders-tbody tr td:nth-child(3) img,
-  #orders-tbody tr td:nth-child(3) div {
-    width: 48px !important;
-    height: 48px !important;
-    border-radius: 8px !important;
-  }
-  #orders-tbody tr td:nth-child(4) {
+
+  /* 2. Cliente */
+  #orders-tbody tr td:nth-child(2) {
     display: flex !important;
     flex-direction: column !important;
     gap: 4px !important;
-    min-height: 48px !important;
-    width: auto !important;
+    width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(5) {
-    clear: both !important;
+
+  /* 3. Produto / Itens com Foto */
+  #orders-tbody tr td:nth-child(3) {
     background: rgba(0, 0, 0, 0.03) !important;
     border-radius: 8px !important;
     padding: 10px 12px !important;
     margin-top: 4px !important;
     width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(6) {
-    display: flex !important;
-    justify-content: space-between !important;
-    align-items: center !important;
-    font-size: 12px !important;
-    width: 100% !important;
-  }
-  #orders-tbody tr td:nth-child(6)::before {
-    content: "Tamanho / Cor:";
-    font-size: 11px;
-    color: var(--text-muted);
-    font-weight: 500;
-  }
-  #orders-tbody tr td:nth-child(7) {
+
+  /* 4. Valor */
+  #orders-tbody tr td:nth-child(4) {
     display: flex !important;
     justify-content: space-between !important;
     align-items: center !important;
@@ -1975,32 +1946,36 @@ select.form-control {
     color: var(--gold, #c9a84c) !important;
     width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(7)::before {
+  #orders-tbody tr td:nth-child(4)::before {
     content: "Valor do Pedido:";
     font-size: 12px;
     color: var(--text-muted);
     font-weight: 600;
   }
-  #orders-tbody tr td:nth-child(8) {
+
+  /* 5. Status */
+  #orders-tbody tr td:nth-child(5) {
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     gap: 8px !important;
     width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(8)::before {
+  #orders-tbody tr td:nth-child(5)::before {
     content: "Alterar Status:";
     font-size: 12px;
     color: var(--text-muted);
     font-weight: 600;
   }
-  #orders-tbody tr td:nth-child(8) select {
+  #orders-tbody tr td:nth-child(5) select {
     flex: 1 !important;
     max-width: 180px !important;
     padding: 6px 12px !important;
     font-size: 12px !important;
   }
-  #orders-tbody tr td:nth-child(9) {
+
+  /* 6. Data do pedido */
+  #orders-tbody tr td:nth-child(6) {
     display: flex !important;
     justify-content: space-between !important;
     align-items: center !important;
@@ -2010,20 +1985,22 @@ select.form-control {
     padding-top: 8px !important;
     width: 100% !important;
   }
-  #orders-tbody tr td:nth-child(9)::before {
+  #orders-tbody tr td:nth-child(6)::before {
     content: "Data do pedido:";
     font-size: 11px;
     color: var(--text-muted);
   }
-  #orders-tbody tr td:nth-child(10) {
+
+  /* 7. Botões de Ações */
+  #orders-tbody tr td:nth-child(7) {
     border-top: 1px solid rgba(0, 0, 0, 0.06) !important;
     padding-top: 10px !important;
     width: 100% !important;
     max-width: 100% !important;
     box-sizing: border-box !important;
   }
-  #orders-tbody tr td:nth-child(10) > div,
-  #orders-tbody tr td:nth-child(10) .order-actions-cell {
+  #orders-tbody tr td:nth-child(7) > div,
+  #orders-tbody tr td:nth-child(7) .order-actions-cell {
     display: flex !important;
     flex-wrap: wrap !important;
     width: 100% !important;
@@ -2031,8 +2008,8 @@ select.form-control {
     gap: 8px !important;
     box-sizing: border-box !important;
   }
-  #orders-tbody tr td:nth-child(10) .order-btn,
-  #orders-tbody tr td:nth-child(10) button {
+  #orders-tbody tr td:nth-child(7) .order-btn,
+  #orders-tbody tr td:nth-child(7) button {
     flex: 1 1 calc(50% - 4px) !important;
     min-width: calc(50% - 4px) !important;
     max-width: 100% !important;
