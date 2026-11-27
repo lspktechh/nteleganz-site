@@ -2723,6 +2723,19 @@
                 <span>Etiqueta</span>
               </button>
             ` : ''}
+            ${isOrderPaidOrConfirmed(o) && !['refunded','reembolsado','estornado','cancelado','cancelled'].includes(String(o.status || '').toLowerCase()) ? (
+              String(o.status || '').toLowerCase() === 'enviado' ? `
+                <button class="btn btn-sm" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Pedido já marcado como Enviado (Clique para alternar ou atualizar)" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:rgba(124, 58, 237, 0.15); color:#7c3aed; border:1px solid rgba(124, 58, 237, 0.35); font-weight:700; border-radius:6px; cursor:pointer;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Enviado</span>
+                </button>
+              ` : `
+                <button class="btn btn-sm" onclick="event.stopPropagation(); markOrderAsShipped('${escHtml(o.id)}')" title="Marcar pedido como Enviado para o cliente" style="padding:6px 10px; font-size:12px; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; background:#1b793f; color:#ffffff; border:1px solid #156232; font-weight:700; border-radius:6px; cursor:pointer;">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  <span>Marcar Enviado</span>
+                </button>
+              `
+            ) : ''}
             <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); confirmDeleteOrder('${o.id}')" title="Excluir" style="padding:6px 10px; font-size:12px; white-space:nowrap;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px; vertical-align:middle;"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
               <span>Excluir</span>
@@ -3124,11 +3137,19 @@
     if (status === 'pago' || status === 'confirmado') {
       updatedFields.paymentStatus = 'approved';
     }
+    if (status === 'enviado') {
+      updatedFields.shippedAt = new Date().toISOString();
+      const current = allOrders.find(o => String(o.id) === String(id));
+      if (current && isOrderPaidOrConfirmed(current)) {
+        updatedFields.paymentStatus = current.paymentStatus || 'approved';
+      }
+    }
     await window.ntDB.orders.update(id, updatedFields);
     const o = allOrders.find(o => String(o.id) === String(id));
     if (o) {
       o.status = status;
       if (updatedFields.paymentStatus) o.paymentStatus = updatedFields.paymentStatus;
+      if (updatedFields.shippedAt) o.shippedAt = updatedFields.shippedAt;
       
       if (status === 'pago' || status === 'confirmado') {
         const mc = allMeioCaminho.find(c => c.orderCode === o.code || c.id === o.id);
@@ -3144,6 +3165,45 @@
     }
     renderOrdersTable();
     showToast('check', 'Status atualizado', status.toUpperCase());
+  };
+
+  window.markOrderAsShipped = async function (id) {
+    if (!id) return;
+    const o = allOrders.find(ord => String(ord.id) === String(id) || String(ord.code) === String(id));
+    if (!o) {
+      alert('Pedido não encontrado.');
+      return;
+    }
+    const code = o.code || ('#NTE-' + String(o.id).slice(-4).toUpperCase());
+    const currentStatus = String(o.status || '').toLowerCase();
+
+    if (currentStatus === 'enviado') {
+      const confirmRevert = confirm(`O pedido ${code} já está marcado como ENVIADO.\n\nDeseja alterar o status dele de volta para Pago / Confirmado?`);
+      if (confirmRevert) {
+        await updateOrderStatus(o.id, 'pago');
+        showToast('check', 'Status Atualizado', `O pedido ${code} voltou para Pago.`);
+        const modal = document.getElementById('order-modal');
+        if (modal && modal.classList.contains('active')) {
+          openOrderModal(o.id);
+        }
+      }
+      return;
+    }
+
+    const confirmSend = confirm(`Deseja marcar o pedido ${code} como ENVIADO?\n\nO cliente verá o status "Enviado / A Caminho" na tela de acompanhamento e terá o botão para solicitar o código/link de rastreio no WhatsApp.`);
+    if (!confirmSend) return;
+
+    try {
+      await updateOrderStatus(o.id, 'enviado');
+      showToast('check', 'Pedido Enviado!', `O pedido ${code} foi marcado como ENVIADO.`);
+      const modal = document.getElementById('order-modal');
+      if (modal && modal.classList.contains('active')) {
+        openOrderModal(o.id);
+      }
+    } catch (e) {
+      console.error('Erro ao marcar pedido como enviado:', e);
+      alert('Erro ao marcar pedido como enviado: ' + (e.message || 'Falha na comunicação'));
+    }
   };
 
   // ── Order Modal (Detalhes Completos com White Luxury) ──
@@ -3248,13 +3308,26 @@
     if (footer) {
       footer.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:10px; flex-wrap:wrap;">
-          <div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             ${canGenerateLabel ? `
               <button type="button" class="btn btn-primary" onclick="openShippingLabelModal('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; background:#0f172a; color:#fff;">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
                 <span>Gerar Etiqueta da Caixa</span>
               </button>
             ` : ''}
+            ${isPaid && !['refunded','reembolsado','estornado','cancelado','cancelled'].includes(String(orderData.status || '').toLowerCase()) ? (
+              String(orderData.status || '').toLowerCase() === 'enviado' ? `
+                <button type="button" class="btn btn-sm" onclick="markOrderAsShipped('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; background:rgba(124, 58, 237, 0.15); color:#7c3aed; border:1px solid rgba(124, 58, 237, 0.35); padding:8px 14px; border-radius:6px; cursor:pointer;" title="Pedido marcado como Enviado (Clique para alternar)">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+                  <span>Pedido Enviado</span>
+                </button>
+              ` : `
+                <button type="button" class="btn btn-sm" onclick="markOrderAsShipped('${escHtml(orderData.id)}')" style="display:inline-flex; align-items:center; gap:6px; font-weight:700; background:#1b793f; color:#ffffff; border:1px solid #156232; padding:8px 14px; border-radius:6px; cursor:pointer;" title="Marcar este pedido como Enviado">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                  <span>Marcar como Enviado</span>
+                </button>
+              `
+            ) : ''}
           </div>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn btn-secondary" onclick="closeOrderModal()">Fechar</button>
@@ -3703,6 +3776,12 @@
 
       if (newStatus === 'pago' || newStatus === 'confirmado') {
         updatedFields.paymentStatus = 'approved';
+      }
+      if (newStatus === 'enviado') {
+        updatedFields.shippedAt = existing.shippedAt || new Date().toISOString();
+        if (isOrderPaidOrConfirmed(existing)) {
+          updatedFields.paymentStatus = existing.paymentStatus || 'approved';
+        }
       }
 
       try {

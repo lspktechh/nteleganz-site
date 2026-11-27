@@ -81,14 +81,14 @@ if (in_array($rawStatus, ['refunded', 'reembolsado', 'estornado']) || in_array($
     $canonicalStatus = 'reembolsado';
 } elseif (in_array($rawStatus, ['cancelado', 'cancelled', 'rejected']) || in_array($paymentStatus, ['cancelled', 'rejected'])) {
     $canonicalStatus = 'cancelado';
-} elseif (in_array($rawStatus, ['pago', 'paid', 'approved', 'aprovado', 'confirmado']) || in_array($paymentStatus, ['approved', 'paid'])) {
-    $canonicalStatus = 'pago';
-} elseif (in_array($rawStatus, ['preparando', 'em_separacao', 'separacao'])) {
-    $canonicalStatus = 'preparando';
-} elseif (in_array($rawStatus, ['enviado', 'shipped', 'a_caminho'])) {
-    $canonicalStatus = 'enviado';
 } elseif (in_array($rawStatus, ['entregue', 'delivered'])) {
     $canonicalStatus = 'entregue';
+} elseif (in_array($rawStatus, ['enviado', 'shipped', 'a_caminho'])) {
+    $canonicalStatus = 'enviado';
+} elseif (in_array($rawStatus, ['preparando', 'em_separacao', 'separacao'])) {
+    $canonicalStatus = 'preparando';
+} elseif (in_array($rawStatus, ['pago', 'paid', 'approved', 'aprovado', 'confirmado']) || in_array($paymentStatus, ['approved', 'paid'])) {
+    $canonicalStatus = 'pago';
 } elseif (in_array($rawStatus, ['pendente', 'pending', 'aguardando']) || in_array($paymentStatus, ['pending', 'in_process', 'authorized'])) {
     $canonicalStatus = 'pendente';
 } else {
@@ -127,9 +127,9 @@ $statusDefinitions = [
     'enviado' => [
         'label' => 'Enviado / A Caminho',
         'class' => 'status-badge--purple',
-        'noticeClass' => '',
-        'noticeTitle' => 'Pedido Despachado',
-        'noticeText' => 'Seu pacote já está em trânsito com a transportadora. Você pode acompanhar a entrega pelo código de rastreamento.',
+        'noticeClass' => 'order-notice--purple',
+        'noticeTitle' => 'Pedido Despachado / A Caminho',
+        'noticeText' => 'Seu pacote já foi despachado e está em trânsito com a transportadora. Caso queira o link ou código de rastreamento da entrega, utilize o botão abaixo para solicitar diretamente à loja no WhatsApp.',
     ],
     'entregue' => [
         'label' => 'Entregue',
@@ -519,6 +519,67 @@ if (strpos($firstItemImg, 'http') !== 0) {
     }
     .order-notice--success .order-notice-text {
       color: #166534 !important;
+    }
+    .order-notice--purple,
+    .order-notice--shipped {
+      background: #faf5ff !important;
+      border-color: #d8b4fe !important;
+      color: #6b21a8 !important;
+    }
+    .order-notice--purple .order-notice-text,
+    .order-notice--shipped .order-notice-text {
+      color: #6b21a8 !important;
+    }
+    .shipped-tracking-card {
+      background: #faf5ff;
+      border: 1px solid #d8b4fe;
+      border-radius: 10px;
+      padding: 16px;
+      margin-top: 18px;
+      box-shadow: 0 2px 8px rgba(124, 58, 237, 0.06);
+    }
+    .shipped-tracking-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .shipped-tracking-header strong {
+      color: #6b21a8;
+      font-size: 0.95rem;
+      font-weight: 700;
+    }
+    .shipped-tracking-desc {
+      font-size: 0.84rem;
+      color: #581c87;
+      margin: 0 0 14px 0;
+      line-height: 1.5;
+    }
+    .btn-request-tracking {
+      background: #1b793f;
+      color: #ffffff;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.88rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(27, 121, 63, 0.25);
+      transition: background 0.2s, transform 0.15s;
+      text-decoration: none;
+    }
+    .btn-request-tracking:hover {
+      background: #156232;
+      transform: translateY(-1px);
+    }
+    .timeline-step.active.completed .timeline-circle {
+      background: #7c3aed;
+      color: #ffffff;
     }
     .order-notice-icon {
       font-size: 1.25rem;
@@ -962,16 +1023,38 @@ if (strpos($firstItemImg, 'http') !== 0) {
             <div class="timeline-circle">2</div>
             <div class="timeline-label">Confirmação & Estoque</div>
           </div>
-          <div class="timeline-step <?= in_array($canonicalStatus, ['pago', 'preparando', 'enviado', 'entregue']) ? 'completed' : '' ?>">
+          <div class="timeline-step <?= in_array($canonicalStatus, ['pago', 'preparando']) ? 'active' : (in_array($canonicalStatus, ['enviado', 'entregue']) ? 'completed' : '') ?>">
             <div class="timeline-circle">3</div>
-            <div class="timeline-label">Pagamento</div>
+            <div class="timeline-label">Pagamento Aprovado</div>
           </div>
-          <div class="timeline-step <?= in_array($canonicalStatus, ['enviado', 'entregue']) ? 'completed' : '' ?>">
-            <div class="timeline-circle">4</div>
-            <div class="timeline-label">Envio & Rastreio</div>
+          <div class="timeline-step <?= $canonicalStatus === 'enviado' ? 'active completed' : ($canonicalStatus === 'entregue' ? 'completed' : '') ?>">
+            <div class="timeline-circle" style="<?= $canonicalStatus === 'enviado' ? 'background:#7c3aed; color:#ffffff;' : '' ?>">4</div>
+            <div class="timeline-label" style="<?= $canonicalStatus === 'enviado' ? 'color:#7c3aed; font-weight:700;' : '' ?>">Envio & Rastreio</div>
           </div>
         </div>
       <?php endif; ?>
+
+      <!-- Bloco de Solicitação de Rastreio (Visível quando Enviado) -->
+      <div id="shipped-tracking-box" class="shipped-tracking-card" style="<?= $canonicalStatus === 'enviado' ? '' : 'display:none;' ?>">
+        <div class="shipped-tracking-header">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7c3aed" stroke-width="2">
+            <rect x="1" y="3" width="15" height="13"></rect>
+            <polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon>
+            <circle cx="5.5" cy="18.5" r="2.5"></circle>
+            <circle cx="18.5" cy="18.5" r="2.5"></circle>
+          </svg>
+          <strong>Pedido Despachado — Acompanhe sua Entrega</strong>
+        </div>
+        <p class="shipped-tracking-desc">
+          Seu pedido já foi enviado pela loja. Caso queira o código ou link de rastreamento dos Correios / Transportadora para acompanhar a entrega, clique no botão abaixo para solicitar diretamente à nossa equipe no WhatsApp.
+        </p>
+        <button type="button" onclick="requestTrackingWhatsApp()" class="btn-request-tracking">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
+          </svg>
+          <span>Pedir Link de Rastreio no WhatsApp</span>
+        </button>
+      </div>
     </div>
 
     <!-- Card 2: Lista Detalhada de Itens -->
@@ -1065,6 +1148,12 @@ if (strpos($firstItemImg, 'http') !== 0) {
 
     <!-- Card 4: Ações Imediatas -->
     <div class="order-actions">
+      <a href="javascript:void(0)" onclick="requestTrackingWhatsApp()" id="btn-request-tracking-action" class="btn-wpp-primary" style="background:#7c3aed; color:#ffffff; <?= $canonicalStatus === 'enviado' ? 'display:inline-flex;' : 'display:none;' ?>">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
+        </svg>
+        <span>Solicitar Link / Código de Rastreio no WhatsApp</span>
+      </a>
       <a href="javascript:void(0)" onclick="openStoreWhatsApp()" class="btn-wpp-primary">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
           <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/>
@@ -1209,6 +1298,14 @@ if (strpos($firstItemImg, 'http') !== 0) {
       window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
     }
 
+    function requestTrackingWhatsApp() {
+      const num = getStoreWhatsApp();
+      const code = orderData?.code || currentDisplayCode;
+      const msg = `Olá! Vi que o meu pedido *${code}* na NT Eleganz foi marcado como enviado. Poderia me enviar o código ou link de rastreio para que eu possa acompanhar a entrega? Obrigado!`;
+      window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+    window.requestTrackingWhatsApp = requestTrackingWhatsApp;
+
     function copyOrderCode() {
       const code = orderData?.code || currentDisplayCode;
       navigator.clipboard.writeText(code).then(() => {
@@ -1324,14 +1421,14 @@ if (strpos($firstItemImg, 'http') !== 0) {
         canon = 'reembolsado';
       } else if (['cancelado', 'cancelled', 'rejected'].includes(rawS) || ['cancelled', 'rejected'].includes(ps)) {
         canon = 'cancelado';
-      } else if (['pago', 'paid', 'approved', 'aprovado', 'confirmado'].includes(rawS) || ['approved', 'paid'].includes(ps)) {
-        canon = 'pago';
-      } else if (['preparando', 'em_separacao', 'separacao'].includes(rawS)) {
-        canon = 'preparando';
-      } else if (['enviado', 'shipped', 'a_caminho'].includes(rawS)) {
-        canon = 'enviado';
       } else if (['entregue', 'delivered'].includes(rawS)) {
         canon = 'entregue';
+      } else if (['enviado', 'shipped', 'a_caminho'].includes(rawS)) {
+        canon = 'enviado';
+      } else if (['preparando', 'em_separacao', 'separacao'].includes(rawS)) {
+        canon = 'preparando';
+      } else if (['pago', 'paid', 'approved', 'aprovado', 'confirmado'].includes(rawS) || ['approved', 'paid'].includes(ps)) {
+        canon = 'pago';
       } else if (['pendente', 'pending', 'aguardando'].includes(rawS) || ['pending', 'in_process'].includes(ps)) {
         canon = 'pendente';
       }
@@ -1353,19 +1450,41 @@ if (strpos($firstItemImg, 'http') !== 0) {
         badgeEl.textContent = def.label;
       }
 
-      // Atualiza Banner de Aviso
+      // Atualiza Banner de Aviso e Caixas de Rastreio
       const noticeBox = document.getElementById('order-notice-box');
       const noticeText = document.getElementById('order-notice-text');
+      const shippedBox = document.getElementById('shipped-tracking-box');
+      const shippedActionBtn = document.getElementById('btn-request-tracking-action');
+
       if (noticeBox && noticeText) {
         if (canon === 'reembolsado') {
           noticeBox.className = 'order-notice order-notice--refunded';
           noticeText.innerHTML = '<strong>Pedido Reembolsado:</strong> O pagamento deste pedido foi cancelado e estornado integralmente ao comprador. Caso tenha alguma dúvida ou queira um novo atendimento, nossa equipe de suporte está à disposição no WhatsApp.';
+          if (shippedBox) shippedBox.style.display = 'none';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'none';
         } else if (canon === 'cancelado') {
           noticeBox.className = 'order-notice order-notice--cancelled';
           noticeText.innerHTML = '<strong>Pedido Cancelado:</strong> Este pedido foi cancelado. Se desejar refazer sua compra, fique à vontade para navegar em nosso catálogo ou falar com nossa equipe.';
+          if (shippedBox) shippedBox.style.display = 'none';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'none';
+        } else if (canon === 'enviado') {
+          noticeBox.className = 'order-notice order-notice--purple';
+          noticeText.innerHTML = '<strong>Pedido Despachado / A Caminho:</strong> Seu pacote já foi despachado e está em trânsito com a transportadora. Caso queira o link ou código de rastreamento da entrega, utilize o botão abaixo para solicitar diretamente à loja no WhatsApp.';
+          if (shippedBox) shippedBox.style.display = 'block';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'inline-flex';
+        } else if (canon === 'entregue') {
+          noticeBox.className = 'order-notice order-notice--success';
+          noticeText.innerHTML = '<strong>Pedido Entregue:</strong> Seu pedido foi entregue com sucesso no endereço cadastrado. Esperamos que tenha uma experiência excepcional com a NT Eleganz.';
+          if (shippedBox) shippedBox.style.display = 'none';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'none';
         } else if (canon === 'pago') {
           noticeBox.className = 'order-notice order-notice--success';
           noticeText.innerHTML = '<strong>Pagamento Aprovado:</strong> Recebemos seu pagamento com sucesso. Seu pedido já está sendo preparado com embalagem exclusiva e seguro total de envio.';
+          if (shippedBox) shippedBox.style.display = 'none';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'none';
+        } else {
+          if (shippedBox) shippedBox.style.display = 'none';
+          if (shippedActionBtn) shippedActionBtn.style.display = 'none';
         }
       }
 
@@ -1394,6 +1513,26 @@ if (strpos($firstItemImg, 'http') !== 0) {
             <div class="timeline-step active">
               <div class="timeline-circle" style="background:#b91c1c; color:#ffffff;">X</div>
               <div class="timeline-label" style="color:#b91c1c; font-weight:700;">Pedido Cancelado</div>
+            </div>
+          `;
+        } else {
+          timelineEl.style.gridTemplateColumns = 'repeat(4, 1fr)';
+          timelineEl.innerHTML = `
+            <div class="timeline-step completed">
+              <div class="timeline-circle">1</div>
+              <div class="timeline-label">Pedido Registrado</div>
+            </div>
+            <div class="timeline-step ${['novo', 'pendente'].includes(canon) ? 'active' : 'completed'}">
+              <div class="timeline-circle">2</div>
+              <div class="timeline-label">Confirmação & Estoque</div>
+            </div>
+            <div class="timeline-step ${['pago', 'preparando'].includes(canon) ? 'active' : (['enviado', 'entregue'].includes(canon) ? 'completed' : '')}">
+              <div class="timeline-circle">3</div>
+              <div class="timeline-label">Pagamento Aprovado</div>
+            </div>
+            <div class="timeline-step ${canon === 'enviado' ? 'active completed' : (canon === 'entregue' ? 'completed' : '')}">
+              <div class="timeline-circle" style="${canon === 'enviado' ? 'background:#7c3aed; color:#ffffff;' : ''}">4</div>
+              <div class="timeline-label" style="${canon === 'enviado' ? 'color:#7c3aed; font-weight:700;' : ''}">Envio & Rastreio</div>
             </div>
           `;
         }

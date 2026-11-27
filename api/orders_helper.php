@@ -219,7 +219,8 @@ const NTE_PUBLIC_ORDER_FIELDS = [
     'statusDetail', 'paymentStatusDetail',
     'subtotal', 'subtotalNum', 'shippingCost', 'shippingNum', 'shipping',
     'interestAmount', 'formattedInterest', 'totalPaidAmount', 'formattedTotalPaid',
-    'installments', 'installmentAmount', 'formattedInstallment', 'breakdown', 'baseValue'
+    'installments', 'installmentAmount', 'formattedInstallment', 'breakdown', 'baseValue',
+    'shippedAt'
 ];
 
 function publicOrderView(array $order): array {
