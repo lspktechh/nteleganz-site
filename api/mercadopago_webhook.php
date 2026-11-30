@@ -281,6 +281,16 @@ if ($orderCode !== '') {
             $updateData['formattedInstallment'] = 'R$ ' . number_format($instAmt, 2, ',', '.');
         }
 
+        // Garante que o estoque dos itens seja deduzido se ainda não foi
+        $existingOrder = findOrderByCode($cleanCode);
+        if ($existingOrder && empty($existingOrder['stockDeducted']) && !empty($existingOrder['items']) && is_array($existingOrder['items'])) {
+            $deducted = decrementOrderStock($existingOrder['items']);
+            $updateData['stockDeducted'] = true;
+            if (!empty($deducted)) {
+                $updateData['deductedStockItems'] = $deducted;
+            }
+        }
+
         // Atualiza o pedido direto no armazenamento
         updateOrder($cleanCode, $updateData);
 

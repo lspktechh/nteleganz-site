@@ -189,6 +189,7 @@ $action = $_GET['action'] ?? '';
 if ($method === 'GET') {
     $settings = readMercadoPagoSettings();
     $accessToken = trim((string)($settings['accessToken'] ?? ''));
+    $publicKey = trim((string)($settings['publicKey'] ?? ''));
 
     // 1. Consulta de Status de Pagamento (Polling para aprovação do Pix ou Cartão)
     if ($action === 'check_payment') {
@@ -229,81 +230,96 @@ if ($method === 'GET') {
     if ($action === 'installments') {
         $amount = parsePriceToFloat($_GET['amount'] ?? 0);
         $bin = preg_replace('/\D/', '', (string)($_GET['bin'] ?? ''));
-        $paymentMethodId = trim((string)($_GET['payment_method_id'] ?? ''));
+        $paymentMethodId = strtolower(trim((string)($_GET['payment_method_id'] ?? '')));
+        if ($paymentMethodId === '' || $paymentMethodId === 'unknown') {
+            $paymentMethodId = 'visa';
+        }
 
         if ($amount <= 0) $amount = 100.00;
 
         $url = MP_INSTALLMENTS_URL . "?amount={$amount}";
-        if ($bin !== '') $url .= "&bin=" . substr($bin, 0, 6);
-        if ($paymentMethodId !== '') $url .= "&payment_method_id={$paymentMethodId}";
+        if ($publicKey !== '') {
+            $url .= "&public_key=" . urlencode($publicKey);
+        }
+        if ($bin !== '' && strlen($bin) >= 6) {
+            $url .= "&bin=" . substr($bin, 0, 6);
+        }
+        if ($paymentMethodId !== '') {
+            $url .= "&payment_method_id={$paymentMethodId}";
+        }
 
-        // Consulta Mercado Pago para verificar eventuais parcelas com taxa zero (sem juros oficial)
+        // Consulta Mercado Pago oficial com token e public_key
         $res = callMercadoPagoApi($url, 'GET', null, $accessToken);
         $livePayerCosts = ($res['httpCode'] === 200 && is_array($res['data']) && !empty($res['data'][0]['payer_costs']))
             ? $res['data'][0]['payer_costs']
             : null;
 
-        // Tabela oficial alinhada com as taxas da loja (1x a 12x: 4.98% em 1x, 4.25% a 12.35% em 2x-12x)
-        $interestRates = [
-            1 => 4.98,
-            2 => 4.25,
-            3 => 5.10,
-            4 => 5.95,
-            5 => 6.80,
-            6 => 7.65,
-            7 => 8.10,
-            8 => 8.95,
-            9 => 9.80,
-            10 => 10.65,
-            11 => 11.50,
-            12 => 12.35
-        ];
-
-        // O Mercado Pago só libera certas quantidades de parcelas conforme o
-        // valor (valores baixos liberam só 1x). Respeita isso para não ofertar
-        // uma parcela que o MP recusaria depois com "Invalid transaction_amount".
-        $allowedInst = [];
-        if ($livePayerCosts) {
-            foreach ($livePayerCosts as $lpc) {
-                $n = (int)($lpc['installments'] ?? 0);
-                if ($n >= 1) $allowedInst[$n] = true;
+        // Se falhou com o BIN específico, tenta sem BIN com o método genérico
+        if (!$livePayerCosts && $bin !== '') {
+            $fallbackUrl = MP_INSTALLMENTS_URL . "?amount={$amount}&public_key=" . urlencode($publicKey) . "&payment_method_id={$paymentMethodId}";
+            $resFallback = callMercadoPagoApi($fallbackUrl, 'GET', null, $accessToken);
+            if ($resFallback['httpCode'] === 200 && is_array($resFallback['data']) && !empty($resFallback['data'][0]['payer_costs'])) {
+                $livePayerCosts = $resFallback['data'][0]['payer_costs'];
             }
         }
-        $maxInst = !empty($allowedInst) ? min(12, max(array_keys($allowedInst))) : 12;
+
+        // Tabela oficial do Mercado Pago para fallback
+        $officialFallbackRates = [
+            1 => 0.0,
+            2 => 9.64,
+            3 => 11.23,
+            4 => 11.36,
+            5 => 14.31,
+            6 => 14.32,
+            7 => 16.72,
+            8 => 16.73,
+            9 => 19.69,
+            10 => 20.65,
+            11 => 20.66,
+            12 => 22.11
+        ];
 
         $costs = [];
-        for ($i = 1; $i <= $maxInst; $i++) {
-            if ($livePayerCosts && empty($allowedInst[$i])) continue;
-            $rate = $interestRates[$i] ?? 0.0;
-            // Se o Mercado Pago indicar taxa 0 oficial nas parcelas (2x em diante), honra 0%
-            if ($livePayerCosts && $i > 1) {
-                foreach ($livePayerCosts as $lpc) {
-                    if ((int)($lpc['installments'] ?? 0) === $i && (float)($lpc['installment_rate'] ?? 99) === 0.0) {
-                        $rate = 0.0;
-                        break;
-                    }
-                }
+        if (!empty($livePayerCosts)) {
+            foreach ($livePayerCosts as $lpc) {
+                $n = (int)($lpc['installments'] ?? 0);
+                if ($n < 1 || $n > 12) continue;
+                $rate = (float)($lpc['installment_rate'] ?? 0.0);
+                $instAmount = (float)($lpc['installment_amount'] ?? round($amount / $n, 2));
+                $totalAmount = (float)($lpc['total_amount'] ?? ($instAmount * $n));
+                $msg = ($rate == 0)
+                    ? "{$n}x de R$ " . number_format($instAmount, 2, ',', '.') . " sem juros"
+                    : "{$n}x de R$ " . number_format($instAmount, 2, ',', '.') . " (Total: R$ " . number_format($totalAmount, 2, ',', '.') . ")";
+                $costs[] = [
+                    'installments' => $n,
+                    'installment_rate' => $rate,
+                    'installment_amount' => round($instAmount, 2),
+                    'total_amount' => round($totalAmount, 2),
+                    'recommended_message' => $msg
+                ];
             }
-            $total = $amount * (1 + ($rate / 100));
-            $instAmount = round($total / $i, 2);
-            $msg = ($rate == 0)
-                ? "{$i}x de R$ " . number_format($instAmount, 2, ',', '.') . " sem juros"
-                : (($i === 1)
-                    ? "1x de R$ " . number_format($instAmount, 2, ',', '.') . " (+4,98% de taxa)"
-                    : "{$i}x de R$ " . number_format($instAmount, 2, ',', '.'));
-            $costs[] = [
-                'installments' => $i,
-                'installment_rate' => $rate,
-                'installment_amount' => $instAmount,
-                'total_amount' => round($total, 2),
-                'recommended_message' => $msg
-            ];
+        } else {
+            for ($i = 1; $i <= 12; $i++) {
+                $rate = $officialFallbackRates[$i] ?? 0.0;
+                $total = round($amount * (1 + ($rate / 100)), 2);
+                $instAmount = round($total / $i, 2);
+                $msg = ($rate == 0)
+                    ? "{$i}x de R$ " . number_format($instAmount, 2, ',', '.') . " sem juros"
+                    : "{$i}x de R$ " . number_format($instAmount, 2, ',', '.') . " (Total: R$ " . number_format($total, 2, ',', '.') . ")";
+                $costs[] = [
+                    'installments' => $i,
+                    'installment_rate' => $rate,
+                    'installment_amount' => $instAmount,
+                    'total_amount' => $total,
+                    'recommended_message' => $msg
+                ];
+            }
         }
 
         echo json_encode([
             'success' => true,
             'payerCosts' => $costs
-        ]);
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
 
@@ -979,21 +995,10 @@ if ($action === 'process_card') {
         exit;
     }
 
-    // Se 1x no cartão, aplica a taxa de 4.98%
-    $cardTotalAmount = ($installments === 1)
-        ? round($totalAmount * (1 + (4.98 / 100)), 2)
-        : $totalAmount;
+    // No cartão, o valor base enviado ao Mercado Pago é o total do pedido sem acréscimo artificial em 1x
+    $cardTotalAmount = $totalAmount;
     $cardFormattedTotal = 'R$ ' . number_format($cardTotalAmount, 2, ',', '.');
-
-    // Ajusta o unit_price dos itens em additional_info se 1x com taxa
     $cardAdditionalInfo = $additionalInfo;
-    if ($cardTotalAmount !== $totalAmount && !empty($cardAdditionalInfo['items'])) {
-        $ratio = $cardTotalAmount / max(0.01, $totalAmount);
-        foreach ($cardAdditionalInfo['items'] as &$it) {
-            $it['unit_price'] = round($it['unit_price'] * $ratio, 2);
-        }
-        unset($it);
-    }
 
     $cardPayload = [
         'transaction_amount' => $cardTotalAmount,

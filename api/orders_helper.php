@@ -240,6 +240,119 @@ function findOrderByCode(string $code): ?array {
 }
 
 /**
+ * Decrementa o estoque de produtos comprados em um pedido.
+ * Identifica produtos configurados como peça única (stock = 1, peca_unica = true)
+ * ou com estoque geral, reduzindo a quantidade e retirando automaticamente de linha
+ * caso o estoque zere (stock = 0, inStock = false, available = false, peca_unica = false).
+ */
+function decrementOrderStock(array $items): array {
+    if (empty($items) || !is_array($items)) return [];
+
+    $productsFile = __DIR__ . '/../data/products.json';
+    if (!file_exists($productsFile)) return [];
+
+    $lockFile = $productsFile . '.lock';
+    $fp = @fopen($lockFile, 'c');
+    if ($fp) {
+        @flock($fp, LOCK_EX);
+    }
+
+    $deductedProducts = [];
+    try {
+        $raw = @file_get_contents($productsFile);
+        $data = $raw ? @json_decode($raw, true) : null;
+        if (!is_array($data) || !isset($data['products']) || !is_array($data['products'])) {
+            return [];
+        }
+
+        $catalogModified = false;
+        $products = &$data['products'];
+
+        foreach ($items as $item) {
+            $itemId = trim((string)($item['id'] ?? ''));
+            $itemName = trim((string)($item['name'] ?? ($item['title'] ?? '')));
+            $itemQty = max(1, (int)($item['qty'] ?? ($item['quantity'] ?? 1)));
+
+            foreach ($products as &$p) {
+                $pId = trim((string)($p['id'] ?? ''));
+                $pName = trim((string)($p['name'] ?? ''));
+
+                $match = ($itemId !== '' && $pId !== '' && $pId === $itemId);
+                if (!$match && $itemName !== '' && $pName !== '' && strcasecmp($itemName, $pName) === 0) {
+                    $match = true;
+                }
+
+                if ($match) {
+                    $currStock = (int)($p['stock'] ?? 0);
+                    $newStock = max(0, $currStock - $itemQty);
+
+                    $p['stock'] = $newStock;
+                    $p['inStock'] = ($newStock > 0);
+                    $p['available'] = ($newStock > 0);
+                    $p['singlePiece'] = ($newStock === 1);
+                    $p['pecaUnica'] = ($newStock === 1);
+                    $p['peca_unica'] = ($newStock === 1);
+                    $p['single_piece'] = ($newStock === 1);
+                    $p['updatedAt'] = gmdate('c');
+
+                    $catalogModified = true;
+                    $deductedProducts[] = [
+                        'id' => $pId,
+                        'name' => $pName,
+                        'previousStock' => $currStock,
+                        'newStock' => $newStock,
+                        'outOfStock' => ($newStock <= 0)
+                    ];
+                    break;
+                }
+            }
+            unset($p);
+        }
+
+        if ($catalogModified) {
+            $data['version'] = ((int)($data['version'] ?? 0)) + 1;
+            $data['updatedAt'] = gmdate('c');
+            $payload = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            if ($payload !== false) {
+                $tmp = $productsFile . '.tmp' . getmypid();
+                if (@file_put_contents($tmp, $payload, LOCK_EX) !== false) {
+                    @chmod($tmp, 0644);
+                    @rename($tmp, $productsFile);
+                }
+            }
+
+            // Enfileira sincronização com o banco PostgreSQL na VPS
+            $queueFile = __DIR__ . '/../data/vps_product_queue.json';
+            $qFp = @fopen($queueFile, 'c+');
+            if ($qFp) {
+                @flock($qFp, LOCK_EX);
+                $qRaw = stream_get_contents($qFp);
+                $queue = $qRaw ? @json_decode($qRaw, true) : [];
+                if (!is_array($queue)) $queue = [];
+                foreach ($deductedProducts as $dp) {
+                    if (!empty($dp['id'])) {
+                        $queue[$dp['id']] = 'upsert';
+                    }
+                }
+                ftruncate($qFp, 0);
+                rewind($qFp);
+                fwrite($qFp, json_encode($queue, JSON_UNESCAPED_SLASHES));
+                fflush($qFp);
+                @flock($qFp, LOCK_UN);
+                @fclose($qFp);
+            }
+        }
+    } finally {
+        if ($fp) {
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        }
+    }
+
+    return $deductedProducts;
+}
+
+/**
  * Salva ou cria um novo pedido de forma atômica no arquivo local e na VPS.
  *
  * $existingMergeKeys: para chamadas não confiáveis (navegador do cliente). Se o pedido já existir, só
@@ -254,6 +367,15 @@ function persistOrder(array $input, ?array $existingMergeKeys = null): array {
     }
 
     $input = normalizeOrderChannel($input);
+
+    // Deduz estoque caso o pedido ainda não tenha sido processado
+    if (empty($input['stockDeducted']) && !empty($input['items']) && is_array($input['items'])) {
+        $deducted = decrementOrderStock($input['items']);
+        $input['stockDeducted'] = true;
+        if (!empty($deducted)) {
+            $input['deductedStockItems'] = $deducted;
+        }
+    }
 
     $now = date('c');
     if (empty($input['id'])) {
