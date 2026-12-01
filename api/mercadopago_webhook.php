@@ -281,21 +281,23 @@ if ($orderCode !== '') {
             $updateData['formattedInstallment'] = 'R$ ' . number_format($instAmt, 2, ',', '.');
         }
 
-        // Garante que o estoque dos itens seja deduzido se ainda não foi
-        $existingOrder = findOrderByCode($cleanCode);
-        if ($existingOrder && empty($existingOrder['stockDeducted']) && !empty($existingOrder['items']) && is_array($existingOrder['items'])) {
-            $deducted = decrementOrderStock($existingOrder['items']);
-            $updateData['stockDeducted'] = true;
-            if (!empty($deducted)) {
-                $updateData['deductedStockItems'] = $deducted;
-            }
+        // Atualiza o pedido direto no armazenamento (faz baixa atômica do estoque se ainda não deduzido)
+        $orderData = updateOrder($cleanCode, $updateData);
+        if (!$orderData) {
+            $orderData = findOrderByCode($cleanCode);
         }
 
-        // Atualiza o pedido direto no armazenamento
-        updateOrder($cleanCode, $updateData);
-
-        // Busca dados completos do pedido para enviar e-mail e CAPI
-        $orderData = findOrderByCode($cleanCode);
+        if (is_array($orderData) && !empty($orderData['stockConflict'])) {
+            handlePaidOrderStockConflict($orderData, (string)$paymentId, $accessToken);
+            http_response_code(200);
+            echo json_encode([
+                'success' => true,
+                'payment_id' => $paymentId,
+                'status' => 'stock_conflict_refunded',
+                'order_code' => $orderCode
+            ]);
+            exit;
+        }
 
         if (is_array($orderData)) {
             // Dispara e-mail de confirmação ao cliente

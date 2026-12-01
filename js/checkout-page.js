@@ -221,7 +221,7 @@
   }
 
   // Consulta o status do pagamento até aprovar/recusar (após o desafio 3DS).
-  async function pollCardPaymentStatus(paymentId, maxMs = 180000) {
+  async function pollCardPaymentStatus(paymentId, orderCode = '', maxMs = 180000) {
     const start = Date.now();
     while ((Date.now() - start) < maxMs) {
       await new Promise(r => setTimeout(r, 3000));
@@ -229,11 +229,23 @@
         const r = await fetch('/api/mercadopago.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'check_payment', paymentId })
+          body: JSON.stringify({ action: 'check_payment', paymentId, orderCode })
         });
         const d = await r.json();
-        if (d.status === 'approved') return { resolved: true, approved: true, data: d };
-        if (d.status === 'rejected' || d.status === 'cancelled') return { resolved: true, approved: false, data: d };
+        if (d.stockConflict || d.stockUnavailable) {
+          return {
+            resolved: true,
+            approved: false,
+            stockConflict: !!d.stockConflict,
+            stockUnavailable: !!d.stockUnavailable,
+            error: d.error || d.stockMessage || 'Peça adquirida por outro cliente.',
+            data: d
+          };
+        }
+        if (d.isApproved || d.status === 'approved') return { resolved: true, approved: true, data: d };
+        if (d.status === 'rejected' || d.status === 'cancelled' || d.status === 'refunded') {
+          return { resolved: true, approved: false, data: d };
+        }
       } catch (_) {}
     }
     return { resolved: false, approved: false };
@@ -308,6 +320,85 @@
     }
   }
 
+  /**
+   * Valida ao vivo contra o catálogo do servidor se todos os itens no carrinho
+   * continuam disponíveis em estoque (proteção contra peça única vendida).
+   */
+  async function checkLiveCartStockAvailability() {
+    if (!Array.isArray(cartItems) || cartItems.length === 0) {
+      return { ok: true, unavailable: [], message: '' };
+    }
+
+    try {
+      const res = await fetch('/api/products.php', { cache: 'no-store' });
+      if (!res.ok) return { ok: true, unavailable: [], message: '' };
+      const payload = await res.json();
+      const list = Array.isArray(payload) ? payload : (payload?.products || []);
+      if (!Array.isArray(list) || !list.length) return { ok: true, unavailable: [], message: '' };
+
+      const byId = new Map();
+      const byName = new Map();
+      list.forEach(p => {
+        if (p?.id) byId.set(String(p.id), p);
+        if (p?.name) byName.set(String(p.name).trim().toLowerCase(), p);
+      });
+
+      const groupedQty = new Map();
+      cartItems.forEach(item => {
+        const pId = String(item.id ?? item.productId ?? '').trim();
+        const pName = String(item.name || '').trim().toLowerCase();
+        const cat = (pId && byId.get(pId)) || (pName && byName.get(pName)) || null;
+        if (!cat) return;
+        const key = String(cat.id || pId || pName);
+        const curr = groupedQty.get(key) || { product: cat, qty: 0 };
+        curr.qty += Math.max(1, Number(item.qty) || 1);
+        groupedQty.set(key, curr);
+      });
+
+      const unavailable = [];
+      groupedQty.forEach(({ product, qty }) => {
+        const stk = Number(product.stock ?? 0);
+        const avail = product.inStock !== false && product.available !== false && Number.isFinite(stk) && stk > 0;
+        if (!avail || stk < qty) {
+          unavailable.push({
+            id: product.id,
+            name: product.name,
+            requestedQty: qty,
+            availableStock: Math.max(0, Number.isFinite(stk) ? stk : 0)
+          });
+        }
+      });
+
+      const bannerId = 'chk-stock-alert-banner';
+      let banner = document.getElementById(bannerId);
+      const container = document.getElementById('chk-items-container');
+
+      if (unavailable.length > 0) {
+        const first = unavailable[0];
+        const msg = first.availableStock <= 0
+          ? `O produto "${first.name}" acabou de ser vendido e não está mais disponível em estoque.`
+          : `O produto "${first.name}" possui apenas ${first.availableStock} unidade(s) disponível(is) em estoque.`;
+
+        if (container && !banner) {
+          banner = document.createElement('div');
+          banner.id = bannerId;
+          banner.style.cssText = 'background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 14px;border-radius:10px;font-size:13px;line-height:1.45;margin-bottom:14px;font-weight:500;';
+          container.parentNode.insertBefore(banner, container);
+        }
+        if (banner) {
+          banner.innerHTML = `<strong>Item indisponível no momento:</strong> ${escapeHtml(msg)} <a href="/collections/" style="color:#7f1d1d;text-decoration:underline;font-weight:700;margin-left:6px;">Voltar ao catálogo</a>`;
+          banner.style.display = 'block';
+        }
+        return { ok: false, unavailable, message: msg };
+      }
+
+      if (banner) banner.style.display = 'none';
+      return { ok: true, unavailable: [], message: '' };
+    } catch (_) {
+      return { ok: true, unavailable: [], message: '' };
+    }
+  }
+
   // ── Carregamento do Carrinho ──
   async function loadCart() {
     try {
@@ -344,6 +435,7 @@
     }, 0);
 
     renderCartSummary();
+    await checkLiveCartStockAvailability();
 
     // Rastreamento: InitiateCheckout para Meta Ads / GA4
     if (window.nteTracking && typeof window.nteTracking.trackInitiateCheckout === 'function') {
@@ -1323,6 +1415,12 @@
       return;
     }
 
+    const preStock = await checkLiveCartStockAvailability();
+    if (!preStock.ok) {
+      nteAlert(preStock.message);
+      return;
+    }
+
     const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-card-btn-pix') || document.getElementById('chk-submit-mercadopago');
     const originalContent = btn ? btn.innerHTML : '';
 
@@ -1365,6 +1463,15 @@
       const data = await res.json();
 
       if (!res.ok || !data.success) {
+        if (data.outOfStock) {
+          await checkLiveCartStockAvailability();
+          nteAlert(data.error || 'Um dos produtos do carrinho acabou de ser vendido.');
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = originalContent;
+          }
+          return;
+        }
         if (data.error_type === 'pix_key_required') {
           nteAlert('Atenção: ' + data.message);
           // Alterna para o cartão automaticamente para facilitar a compra
@@ -1517,6 +1624,21 @@
         });
         const check = await res.json();
 
+        if (check && (check.stockConflict || check.stockUnavailable)) {
+          clearInterval(pollingInterval);
+          clearInterval(countdownInterval);
+          const layoutGrid = document.getElementById('chk-layout-grid');
+          const pixCard = document.getElementById('chk-pix-active-card');
+          if (pixCard) pixCard.style.display = 'none';
+          if (layoutGrid) layoutGrid.style.display = '';
+          await checkLiveCartStockAvailability();
+          const msg = check.stockConflict
+            ? (check.error || 'Esta peça única acabou de ser adquirida por outro cliente segundos antes. O pagamento foi estornado automaticamente no Mercado Pago.')
+            : (check.stockMessage || 'Esta peça única acabou de ser adquirida por outro cliente enquanto aguardava pagamento.');
+          nteAlert(msg);
+          return;
+        }
+
         if (check && check.isApproved) {
           clearInterval(pollingInterval);
           clearInterval(countdownInterval);
@@ -1543,6 +1665,12 @@
     if (!validateCheckoutForm()) {
       if (!validateStep1()) goToStep(1);
       else if (!validateStep2() || !validateStep3()) goToStep(2);
+      return;
+    }
+
+    const preStock = await checkLiveCartStockAvailability();
+    if (!preStock.ok) {
+      nteAlert(preStock.message);
       return;
     }
 
@@ -1678,8 +1806,14 @@
           if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
           return;
         }
-        const result = await pollCardPaymentStatus(data.paymentId);
+        const result = await pollCardPaymentStatus(data.paymentId, data.orderCode || currentOrderCode);
         modal.close();
+        if (result.stockConflict || result.stockUnavailable) {
+          await checkLiveCartStockAvailability();
+          nteAlert(result.error || 'Esta peça única acabou de ser adquirida por outro cliente.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
+          return;
+        }
         if (!result.approved) {
           offerPixFallback('Seu banco não concluiu a validação do cartão.');
           if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
@@ -1691,6 +1825,12 @@
       }
 
       if (!res.ok || !data.success) {
+        if (data.outOfStock || data.stockConflict) {
+          await checkLiveCartStockAvailability();
+          nteAlert(data.error || 'Esta peça única acabou de ser adquirida por outro cliente.');
+          if (btn) { btn.disabled = false; btn.innerHTML = originalContent; }
+          return;
+        }
         // Recusa por risco/segurança do banco: não perder a venda, oferecer Pix.
         const detail = data.statusDetail || '';
         const riskDetails = ['cc_rejected_high_risk', 'cc_rejected_blacklist', 'cc_rejected_call_for_authorize', 'cc_rejected_card_disabled', 'cc_rejected_3ds_mandatory', 'cc_rejected_other_reason'];
@@ -1887,6 +2027,12 @@
   // ── Finalização via Concierge no WhatsApp (Alternativa) ──
   async function submitWhatsApp() {
     if (!validateCheckoutForm()) return;
+
+    const preStock = await checkLiveCartStockAvailability();
+    if (!preStock.ok) {
+      nteAlert(preStock.message);
+      return;
+    }
 
     const customer = getCustomerPayload();
     const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;

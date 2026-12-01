@@ -166,20 +166,82 @@ function callMercadoPagoApi(string $url, string $method, ?array $body, string $a
 
 require_once __DIR__ . '/orders_helper.php';
 
-function registerOrderInDatabase(array $orderRecord): void {
+function registerOrderInDatabase(array $orderRecord): ?array {
     try {
-        persistOrder($orderRecord);
+        return persistOrder($orderRecord);
     } catch (\Throwable $e) {
         error_log("Erro ao persistir pedido via registerOrderInDatabase: " . $e->getMessage());
+        return null;
     }
 }
 
-function updateOrderStatusInDatabase(string $orderCode, array $updateData): void {
+function updateOrderStatusInDatabase(string $orderCode, array $updateData): ?array {
     try {
-        updateOrder($orderCode, $updateData);
+        return updateOrder($orderCode, $updateData);
     } catch (\Throwable $e) {
         error_log("Erro ao atualizar status do pedido via updateOrderStatusInDatabase: " . $e->getMessage());
+        return null;
     }
+}
+
+/**
+ * Consulta o status real de um pagamento no Mercado Pago, atualiza o pedido para pago
+ * quando aprovado (disparando baixa atômica / estorno por conflito) e informa caso a peça
+ * tenha esgotado enquanto aguardava pagamento.
+ */
+function resolveCheckedMercadoPagoPayment(string $paymentId, string $orderCode, string $accessToken): array {
+    $res = callMercadoPagoApi(MP_PAYMENTS_URL . '/' . urlencode($paymentId), 'GET', null, $accessToken);
+    $paymentData = $res['data'] ?? [];
+    $status = strtolower((string)($paymentData['status'] ?? 'pending'));
+    $statusDetail = (string)($paymentData['status_detail'] ?? '');
+    $resolvedId = (string)($paymentData['id'] ?? $paymentId);
+    $effectiveCode = $orderCode !== '' ? $orderCode : trim((string)($paymentData['external_reference'] ?? ''));
+
+    if ($status === 'approved' && $effectiveCode !== '') {
+        $updatedOrder = updateOrderStatusInDatabase($effectiveCode, [
+            'status' => 'pago',
+            'paymentStatus' => 'approved',
+            'paidAt' => $paymentData['date_approved'] ?? date('c'),
+            'mercadopagoPaymentId' => $resolvedId
+        ]);
+
+        if ($updatedOrder && !empty($updatedOrder['stockConflict'])) {
+            handlePaidOrderStockConflict($updatedOrder, $resolvedId, $accessToken);
+            return [
+                'success' => false,
+                'paymentId' => $resolvedId,
+                'status' => 'refunded',
+                'statusDetail' => 'out_of_stock_auto_refund',
+                'isApproved' => false,
+                'stockConflict' => true,
+                'refunded' => true,
+                'error' => 'Esta peça única acabou de ser adquirida por outro cliente segundos antes da confirmação. O pagamento foi estornado automaticamente no Mercado Pago.'
+            ];
+        }
+    }
+
+    $stockUnavailable = false;
+    $stockMessage = '';
+    if ($status !== 'approved' && $effectiveCode !== '') {
+        $existingOrder = findOrderByCode($effectiveCode);
+        if ($existingOrder && !empty($existingOrder['items']) && is_array($existingOrder['items'])) {
+            $stockCheck = validateOrderStockAvailability($existingOrder['items']);
+            if (empty($stockCheck['ok'])) {
+                $stockUnavailable = true;
+                $stockMessage = (string)($stockCheck['message'] ?? '');
+            }
+        }
+    }
+
+    return [
+        'success' => true,
+        'paymentId' => $resolvedId,
+        'status' => $status,
+        'statusDetail' => $statusDetail,
+        'isApproved' => ($status === 'approved'),
+        'stockUnavailable' => $stockUnavailable,
+        'stockMessage' => $stockMessage
+    ];
 }
 
 $method = $_SERVER['REQUEST_METHOD'];
@@ -202,27 +264,7 @@ if ($method === 'GET') {
             exit;
         }
 
-        $res = callMercadoPagoApi("https://api.mercadopago.com/v1/payments/{$paymentId}", 'GET', null, $accessToken);
-        $paymentData = $res['data'] ?? [];
-        $status = strtolower((string)($paymentData['status'] ?? 'pending'));
-        $statusDetail = (string)($paymentData['status_detail'] ?? '');
-
-        if ($status === 'approved' && $orderCode !== '') {
-            updateOrderStatusInDatabase($orderCode, [
-                'status' => 'pago',
-                'paymentStatus' => 'approved',
-                'paidAt' => $paymentData['date_approved'] ?? date('c'),
-                'mercadopagoPaymentId' => $paymentId
-            ]);
-        }
-
-        echo json_encode([
-            'success' => true,
-            'paymentId' => $paymentId,
-            'status' => $status,
-            'statusDetail' => $statusDetail,
-            'isApproved' => ($status === 'approved')
-        ]);
+        echo json_encode(resolveCheckedMercadoPagoPayment($paymentId, $orderCode, $accessToken), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -542,21 +584,15 @@ if (isset($data['action']) && $data['action'] === 'check_payment') {
     $settings = readMercadoPagoSettings();
     $accessToken = (string)($settings['accessToken'] ?? '');
     $pid = preg_replace('/\D/', '', (string)($data['paymentId'] ?? ''));
+    $pCode = trim((string)($data['orderCode'] ?? ''));
     if ($pid === '' || $accessToken === '') {
         http_response_code(400);
         echo json_encode(['success' => false, 'error' => 'paymentId obrigatório.']);
         exit;
     }
-    $res = callMercadoPagoApi(MP_PAYMENTS_URL . '/' . $pid, 'GET', null, $accessToken);
-    $pd = $res['data'] ?? [];
-    $st = strtolower((string)($pd['status'] ?? 'pending'));
-    $sd = (string)($pd['status_detail'] ?? '');
-    echo json_encode([
-        'success' => ($st === 'approved'),
-        'status' => $st,
-        'statusDetail' => $sd,
-        'paymentId' => (string)($pd['id'] ?? $pid)
-    ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    $checked = resolveCheckedMercadoPagoPayment($pid, $pCode, $accessToken);
+    $checked['success'] = !empty($checked['isApproved']);
+    echo json_encode($checked, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
 }
 
@@ -824,8 +860,31 @@ if (!empty($clientIp)) {
 
 $webhookUrl = 'https://nteleganz.com.br/api/mercadopago_webhook.php';
 
+/**
+ * Garante que todos os itens possuam saldo em estoque antes de criar cobrança.
+ * Em caso de indisponibilidade, libera eventual lock síncrono e responde HTTP 409.
+ */
+function enforceOrderStockOrExit(array $items, $stockLock = null): void {
+    $stockCheck = validateOrderStockAvailability($items);
+    if (empty($stockCheck['ok'])) {
+        if ($stockLock !== null) {
+            releaseCheckoutStockLock($stockLock);
+        }
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'outOfStock' => true,
+            'unavailableItems' => $stockCheck['unavailable'] ?? [],
+            'error' => $stockCheck['message'] ?? 'Um ou mais itens do carrinho não estão mais disponíveis em estoque.'
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+}
+
 // ── FLUXO 1: PROCESSAR PIX TRANSPARENTE ──
 if ($action === 'process_pix') {
+    enforceOrderStockOrExit($items);
+
     $pixPayload = [
         'transaction_amount' => $totalAmount,
         'description' => "Pedido NT Eleganz {$displayCode}",
@@ -1028,10 +1087,14 @@ if ($action === 'process_card') {
     }
 
     $idempotencyKey = 'card-' . $orderCode . '-' . time();
+    $stockLock = acquireCheckoutStockLock();
+    enforceOrderStockOrExit($items, $stockLock);
+
     $res = callMercadoPagoApi(MP_PAYMENTS_URL, 'POST', $cardPayload, $accessToken, $idempotencyKey, $extraHeaders);
     $payData = $res['data'] ?? [];
 
     if ($res['httpCode'] >= 400 || empty($payData['id'])) {
+        releaseCheckoutStockLock($stockLock);
         $errMsg = $payData['message'] ?? 'Falha ao processar pagamento com cartão.';
         http_response_code(400);
         echo json_encode([
@@ -1149,7 +1212,21 @@ if ($action === 'process_card') {
         'createdAt' => date('c'),
         'updatedAt' => date('c')
     ];
-    registerOrderInDatabase($orderRecord);
+    $savedOrder = registerOrderInDatabase($orderRecord);
+    releaseCheckoutStockLock($stockLock);
+
+    if ($isApproved && $savedOrder && !empty($savedOrder['stockConflict'])) {
+        handlePaidOrderStockConflict($savedOrder, $paymentId, $accessToken);
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'outOfStock' => true,
+            'stockConflict' => true,
+            'refunded' => true,
+            'error' => 'Esta peça única acabou de ser adquirida por outro cliente. O pagamento foi estornado automaticamente no Mercado Pago.'
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     if ($isApproved) {
         try {
@@ -1212,6 +1289,8 @@ if ($action === 'process_apple_pay') {
         exit;
     }
 
+    $appleFormattedTotal = 'R$ ' . number_format($totalAmount, 2, ',', '.');
+
     // Tenta primeiro via Orders API (recomendada oficialmente pelo Mercado Pago para Apple Pay)
     $ordersPayload = [
         'type' => 'online',
@@ -1242,6 +1321,9 @@ if ($action === 'process_apple_pay') {
     ];
 
     $idempotencyKey = 'applepay-' . $orderCode . '-' . time();
+    $appleStockLock = acquireCheckoutStockLock();
+    enforceOrderStockOrExit($items, $appleStockLock);
+
     $res = callMercadoPagoApi('https://api.mercadopago.com/v1/orders', 'POST', $ordersPayload, $accessToken, $idempotencyKey);
     $payData = $res['data'] ?? [];
 
@@ -1263,6 +1345,7 @@ if ($action === 'process_apple_pay') {
     }
 
     if ($res['httpCode'] >= 400 || empty($payData['id'])) {
+        releaseCheckoutStockLock($appleStockLock);
         $errMsg = $payData['message'] ?? 'Falha ao processar pagamento com Apple Pay.';
         http_response_code(400);
         echo json_encode([
@@ -1283,7 +1366,7 @@ if ($action === 'process_apple_pay') {
         'id' => 'ord_' . time() . '_' . substr(md5($orderCode), 0, 5),
         'code' => $displayCode,
         'status' => $isApproved ? 'pago' : 'novo',
-        'value' => $cardFormattedTotal,
+        'value' => $appleFormattedTotal,
         'clientName' => $customer['name'] ?? '',
         'clientEmail' => $customer['email'] ?? '',
         'clientPhone' => $customer['phone'] ?? '',
@@ -1307,7 +1390,21 @@ if ($action === 'process_apple_pay') {
         'mercadopagoPaymentId' => $paymentId
     ];
 
-    saveOrderToDatabase($orderRecord);
+    $savedAppleOrder = registerOrderInDatabase($orderRecord);
+    releaseCheckoutStockLock($appleStockLock);
+
+    if ($isApproved && $savedAppleOrder && !empty($savedAppleOrder['stockConflict'])) {
+        handlePaidOrderStockConflict($savedAppleOrder, $paymentId, $accessToken);
+        http_response_code(409);
+        echo json_encode([
+            'success' => false,
+            'outOfStock' => true,
+            'stockConflict' => true,
+            'refunded' => true,
+            'error' => 'Esta peça única acabou de ser adquirida por outro cliente. O pagamento foi estornado automaticamente no Mercado Pago.'
+        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     if ($isApproved) {
         try {
@@ -1329,12 +1426,13 @@ if ($action === 'process_apple_pay') {
         'paymentId' => $paymentId,
         'orderCode' => $orderCode,
         'displayCode' => $displayCode,
-        'total' => $cardFormattedTotal
+        'total' => $appleFormattedTotal
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
 }
 
 // ── FLUXO 3: CRIAR PREFERÊNCIA (FALLBACK CHECKOUT PRO) ──
+enforceOrderStockOrExit($items);
 $mpItems = [];
 foreach ($items as $item) {
     $qty = max(1, (int)($item['qty'] ?? 1));

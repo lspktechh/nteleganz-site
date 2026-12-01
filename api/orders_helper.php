@@ -240,16 +240,216 @@ function findOrderByCode(string $code): ?array {
 }
 
 /**
- * Decrementa o estoque de produtos comprados em um pedido.
- * Identifica produtos configurados como peça única (stock = 1, peca_unica = true)
- * ou com estoque geral, reduzindo a quantidade e retirando automaticamente de linha
- * caso o estoque zere (stock = 0, inStock = false, available = false, peca_unica = false).
+ * Lock exclusivo para serializar leitura + alteração + gravação de pedidos.
  */
-function decrementOrderStock(array $items): array {
-    if (empty($items) || !is_array($items)) return [];
+function withOrdersLock(callable $fn) {
+    $lockFile = __DIR__ . '/../data/orders.lock';
+    $dir = dirname($lockFile);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $fp = @fopen($lockFile, 'c');
+    if ($fp) {
+        @flock($fp, LOCK_EX);
+    }
+    try {
+        return $fn();
+    } finally {
+        if ($fp) {
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        }
+    }
+}
+
+/**
+ * Lock de checkout síncrono (cartão / Apple Pay) para impedir que dois pagamentos
+ * simultâneos aprovem o mesmo item de estoque limitado ao mesmo tempo.
+ *
+ * @return resource|false|null
+ */
+function acquireCheckoutStockLock() {
+    $lockFile = __DIR__ . '/../data/checkout_stock.lock';
+    $dir = dirname($lockFile);
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    $fp = @fopen($lockFile, 'c');
+    if ($fp) {
+        @flock($fp, LOCK_EX);
+    }
+    return $fp;
+}
+
+/**
+ * @param resource|false|null $fp
+ */
+function releaseCheckoutStockLock($fp): void {
+    if ($fp && is_resource($fp)) {
+        @flock($fp, LOCK_UN);
+        @fclose($fp);
+    }
+}
+
+/**
+ * Indica se o pedido representa uma compra efetivamente paga (não pendente, recusada ou estornada).
+ */
+function isOrderPaidForStock(array $order): bool {
+    $status = strtolower(trim((string)($order['status'] ?? '')));
+    $payStatus = strtolower(trim((string)($order['paymentStatus'] ?? '')));
+
+    $disqualifiedStatuses = [
+        'refunded', 'reembolsado', 'estornado',
+        'cancelado', 'cancelled', 'rejected', 'recusado', 'rejeitado',
+        'pendente', 'pending', 'novo', 'aguardando', 'aguardando_pagamento',
+        'chargeback', 'contestado'
+    ];
+    if (in_array($status, $disqualifiedStatuses, true)) {
+        return false;
+    }
+
+    $paidOrderStatuses = ['pago', 'confirmado', 'em_separacao', 'enviado', 'entregue', 'concluido'];
+    if (in_array($status, $paidOrderStatuses, true)) {
+        return true;
+    }
+
+    $paidPaymentStatuses = ['approved', 'paid'];
+    if (in_array($payStatus, $paidPaymentStatuses, true)) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Agrega quantidades pedidas por produto para validar corretamente itens repetidos no carrinho.
+ *
+ * @return array<int, array{id: string, name: string, qty: int}>
+ */
+function aggregateOrderItemQuantities(array $items): array {
+    $grouped = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) continue;
+        $itemId = trim((string)($item['id'] ?? ($item['productId'] ?? '')));
+        $itemName = trim((string)($item['name'] ?? ($item['title'] ?? '')));
+        $itemQty = max(1, (int)($item['qty'] ?? ($item['quantity'] ?? 1)));
+        if ($itemId === '' && $itemName === '') continue;
+
+        $key = $itemId !== '' ? ('id:' . $itemId) : ('name:' . mb_strtolower($itemName, 'UTF-8'));
+        if (!isset($grouped[$key])) {
+            $grouped[$key] = ['id' => $itemId, 'name' => $itemName, 'qty' => 0];
+        }
+        $grouped[$key]['qty'] += $itemQty;
+    }
+    return array_values($grouped);
+}
+
+/**
+ * Encontra o índice do produto no array do catálogo por ID ou nome exato (case-insensitive).
+ */
+function findCatalogProductIndex(array $products, string $itemId, string $itemName): int {
+    foreach ($products as $idx => $p) {
+        if (!is_array($p)) continue;
+        $pId = trim((string)($p['id'] ?? ''));
+        $pName = trim((string)($p['name'] ?? ''));
+        if ($itemId !== '' && $pId !== '' && $pId === $itemId) {
+            return (int)$idx;
+        }
+        if ($itemId === '' && $itemName !== '' && $pName !== '' && strcasecmp($itemName, $pName) === 0) {
+            return (int)$idx;
+        }
+    }
+    if ($itemId !== '' && $itemName !== '') {
+        foreach ($products as $idx => $p) {
+            if (!is_array($p)) continue;
+            $pName = trim((string)($p['name'] ?? ''));
+            if ($pName !== '' && strcasecmp($itemName, $pName) === 0) {
+                return (int)$idx;
+            }
+        }
+    }
+    return -1;
+}
+
+/**
+ * Verifica atomicamente sob lock se todos os itens do pedido possuem estoque suficiente.
+ *
+ * @return array{ok: bool, unavailable: array, message: string}
+ */
+function validateOrderStockAvailability(array $items): array {
+    $grouped = aggregateOrderItemQuantities($items);
+    if (empty($grouped)) {
+        return ['ok' => true, 'unavailable' => [], 'message' => ''];
+    }
 
     $productsFile = __DIR__ . '/../data/products.json';
-    if (!file_exists($productsFile)) return [];
+    if (!file_exists($productsFile)) {
+        return ['ok' => true, 'unavailable' => [], 'message' => ''];
+    }
+
+    $lockFile = $productsFile . '.lock';
+    $fp = @fopen($lockFile, 'c');
+    if ($fp) {
+        @flock($fp, LOCK_EX);
+    }
+
+    $unavailable = [];
+    try {
+        $raw = @file_get_contents($productsFile);
+        $data = $raw ? @json_decode($raw, true) : null;
+        $products = (is_array($data) && isset($data['products']) && is_array($data['products'])) ? $data['products'] : [];
+
+        foreach ($grouped as $req) {
+            $idx = findCatalogProductIndex($products, $req['id'], $req['name']);
+            if ($idx < 0) continue;
+
+            $p = $products[$idx];
+            $currStock = (int)($p['stock'] ?? 0);
+            $isAvailFlag = ($p['available'] ?? true) !== false && ($p['inStock'] ?? true) !== false;
+            if (!$isAvailFlag || $currStock <= 0 || $currStock < $req['qty']) {
+                $unavailable[] = [
+                    'id' => (string)($p['id'] ?? $req['id']),
+                    'name' => (string)($p['name'] ?? $req['name']),
+                    'requestedQty' => $req['qty'],
+                    'availableStock' => max(0, $currStock)
+                ];
+            }
+        }
+    } finally {
+        if ($fp) {
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        }
+    }
+
+    if (!empty($unavailable)) {
+        $first = $unavailable[0];
+        $msg = ($first['availableStock'] <= 0)
+            ? 'O produto "' . $first['name'] . '" acabou de ser vendido e não está mais disponível em estoque.'
+            : 'O produto "' . $first['name'] . '" possui apenas ' . $first['availableStock'] . ' unidade(s) disponível(is) em estoque.';
+        return ['ok' => false, 'unavailable' => $unavailable, 'message' => $msg];
+    }
+
+    return ['ok' => true, 'unavailable' => [], 'message' => ''];
+}
+
+/**
+ * Baixa o estoque atomicamente apenas se houver saldo disponível para todos os itens.
+ * Se alguma peça única ou item já tiver sido vendida/esgotada antes, aborta a baixa
+ * e retorna ['conflict' => true, 'conflictItems' => ...].
+ *
+ * @return array{deducted: array, conflict: bool, conflictItems: array}
+ */
+function decrementOrderStockAtomic(array $items): array {
+    $grouped = aggregateOrderItemQuantities($items);
+    if (empty($grouped)) {
+        return ['deducted' => [], 'conflict' => false, 'conflictItems' => []];
+    }
+
+    $productsFile = __DIR__ . '/../data/products.json';
+    if (!file_exists($productsFile)) {
+        return ['deducted' => [], 'conflict' => false, 'conflictItems' => []];
+    }
 
     $lockFile = $productsFile . '.lock';
     $fp = @fopen($lockFile, 'c');
@@ -258,54 +458,65 @@ function decrementOrderStock(array $items): array {
     }
 
     $deductedProducts = [];
+    $conflictItems = [];
     try {
         $raw = @file_get_contents($productsFile);
         $data = $raw ? @json_decode($raw, true) : null;
         if (!is_array($data) || !isset($data['products']) || !is_array($data['products'])) {
-            return [];
+            return ['deducted' => [], 'conflict' => false, 'conflictItems' => []];
         }
 
-        $catalogModified = false;
         $products = &$data['products'];
+        $matchedTargets = [];
 
-        foreach ($items as $item) {
-            $itemId = trim((string)($item['id'] ?? ''));
-            $itemName = trim((string)($item['name'] ?? ($item['title'] ?? '')));
-            $itemQty = max(1, (int)($item['qty'] ?? ($item['quantity'] ?? 1)));
+        // 1. Verifica disponibilidade antes de alterar qualquer produto
+        foreach ($grouped as $req) {
+            $idx = findCatalogProductIndex($products, $req['id'], $req['name']);
+            if ($idx < 0) continue;
 
-            foreach ($products as &$p) {
-                $pId = trim((string)($p['id'] ?? ''));
-                $pName = trim((string)($p['name'] ?? ''));
-
-                $match = ($itemId !== '' && $pId !== '' && $pId === $itemId);
-                if (!$match && $itemName !== '' && $pName !== '' && strcasecmp($itemName, $pName) === 0) {
-                    $match = true;
-                }
-
-                if ($match) {
-                    $currStock = (int)($p['stock'] ?? 0);
-                    $newStock = max(0, $currStock - $itemQty);
-
-                    $p['stock'] = $newStock;
-                    $p['inStock'] = ($newStock > 0);
-                    $p['available'] = ($newStock > 0);
-                    $p['singlePiece'] = ($newStock === 1);
-                    $p['pecaUnica'] = ($newStock === 1);
-                    $p['peca_unica'] = ($newStock === 1);
-                    $p['single_piece'] = ($newStock === 1);
-                    $p['updatedAt'] = gmdate('c');
-
-                    $catalogModified = true;
-                    $deductedProducts[] = [
-                        'id' => $pId,
-                        'name' => $pName,
-                        'previousStock' => $currStock,
-                        'newStock' => $newStock,
-                        'outOfStock' => ($newStock <= 0)
-                    ];
-                    break;
-                }
+            $p = $products[$idx];
+            $currStock = (int)($p['stock'] ?? 0);
+            $isAvailFlag = ($p['available'] ?? true) !== false && ($p['inStock'] ?? true) !== false;
+            if (!$isAvailFlag || $currStock <= 0 || $currStock < $req['qty']) {
+                $conflictItems[] = [
+                    'id' => (string)($p['id'] ?? $req['id']),
+                    'name' => (string)($p['name'] ?? $req['name']),
+                    'requestedQty' => $req['qty'],
+                    'availableStock' => max(0, $currStock)
+                ];
+            } else {
+                $matchedTargets[] = ['idx' => $idx, 'qty' => $req['qty']];
             }
+        }
+
+        if (!empty($conflictItems)) {
+            return ['deducted' => [], 'conflict' => true, 'conflictItems' => $conflictItems];
+        }
+
+        // 2. Aplica baixa em todos os itens validados
+        $catalogModified = false;
+        foreach ($matchedTargets as $target) {
+            $p = &$products[$target['idx']];
+            $currStock = (int)($p['stock'] ?? 0);
+            $newStock = max(0, $currStock - $target['qty']);
+
+            $p['stock'] = $newStock;
+            $p['inStock'] = ($newStock > 0);
+            $p['available'] = ($newStock > 0);
+            $p['singlePiece'] = ($newStock === 1);
+            $p['pecaUnica'] = ($newStock === 1);
+            $p['peca_unica'] = ($newStock === 1);
+            $p['single_piece'] = ($newStock === 1);
+            $p['updatedAt'] = gmdate('c');
+
+            $catalogModified = true;
+            $deductedProducts[] = [
+                'id' => (string)($p['id'] ?? ''),
+                'name' => (string)($p['name'] ?? ''),
+                'previousStock' => $currStock,
+                'newStock' => $newStock,
+                'outOfStock' => ($newStock <= 0)
+            ];
             unset($p);
         }
 
@@ -349,11 +560,103 @@ function decrementOrderStock(array $items): array {
         }
     }
 
-    return $deductedProducts;
+    return ['deducted' => $deductedProducts, 'conflict' => false, 'conflictItems' => []];
+}
+
+/**
+ * Wrapper de compatibilidade para decrementOrderStockAtomic().
+ */
+function decrementOrderStock(array $items): array {
+    $res = decrementOrderStockAtomic($items);
+    return $res['deducted'];
+}
+
+/**
+ * Solicita estorno automático no Mercado Pago em caso de venda simultânea sem estoque.
+ */
+function refundMercadoPagoPayment(string $paymentId, string $accessToken): array {
+    $paymentId = trim($paymentId);
+    $accessToken = trim($accessToken);
+    if ($paymentId === '' || $accessToken === '') {
+        return ['success' => false, 'httpCode' => 0, 'error' => 'Credenciais ou paymentId ausentes'];
+    }
+
+    $ch = curl_init("https://api.mercadopago.com/v1/payments/{$paymentId}/refunds");
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => '{}',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $accessToken,
+            'X-Idempotency-Key: refund-conflict-' . $paymentId
+        ]
+    ]);
+    $raw = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    $decoded = $raw ? @json_decode($raw, true) : null;
+
+    if ($httpCode >= 200 && $httpCode < 300) {
+        return ['success' => true, 'httpCode' => $httpCode, 'data' => $decoded];
+    }
+
+    // Fallback: se o pagamento estava apenas autorizado/em processo, tenta cancelar via PUT
+    $chCancel = curl_init("https://api.mercadopago.com/v1/payments/{$paymentId}");
+    curl_setopt_array($chCancel, [
+        CURLOPT_CUSTOMREQUEST => 'PUT',
+        CURLOPT_POSTFIELDS => json_encode(['status' => 'cancelled']),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 15,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $accessToken
+        ]
+    ]);
+    $rawCancel = curl_exec($chCancel);
+    $codeCancel = (int)curl_getinfo($chCancel, CURLINFO_HTTP_CODE);
+    curl_close($chCancel);
+
+    return [
+        'success' => ($codeCancel >= 200 && $codeCancel < 300),
+        'httpCode' => $codeCancel ?: $httpCode,
+        'data' => $rawCancel ? @json_decode($rawCancel, true) : $decoded
+    ];
+}
+
+/**
+ * Trata conflito de estoque em pedido recém-aprovado no Mercado Pago (estorna pagamento e marca pedido).
+ */
+function handlePaidOrderStockConflict(array $orderRecord, string $paymentId, string $accessToken): array {
+    $refundRes = refundMercadoPagoPayment($paymentId, $accessToken);
+    $conflictNames = array_map(static function ($ci) {
+        return (string)($ci['name'] ?? 'Produto');
+    }, $orderRecord['stockConflictItems'] ?? []);
+    $itemsNote = !empty($conflictNames) ? (' (' . implode(', ', $conflictNames) . ')') : '';
+    $existingNotes = trim((string)($orderRecord['notes'] ?? ''));
+    $sysNote = '[Sistema] Pagamento estornado automaticamente: peça única já adquirida simultaneamente por outro cliente' . $itemsNote . '.';
+    $nextNotes = $existingNotes !== '' ? ($existingNotes . "\n" . $sysNote) : $sysNote;
+
+    $codeOrId = (string)($orderRecord['code'] ?? ($orderRecord['id'] ?? ''));
+    $updated = updateOrder($codeOrId, [
+        'status' => 'refunded',
+        'paymentStatus' => 'refunded',
+        'statusDetail' => 'out_of_stock_auto_refund',
+        'stockConflict' => true,
+        'stockDeducted' => false,
+        'autoRefunded' => !empty($refundRes['success']),
+        'notes' => $nextNotes
+    ]);
+
+    return $updated ?: $orderRecord;
 }
 
 /**
  * Salva ou cria um novo pedido de forma atômica no arquivo local e na VPS.
+ * A baixa de estoque ocorre SOMENTE quando o pedido já nasce com pagamento aprovado.
  *
  * $existingMergeKeys: para chamadas não confiáveis (navegador do cliente). Se o pedido já existir, só
  * estes campos são aplicados, e o restante (status, valor, telefone, id...) é ignorado. null = tudo
@@ -368,15 +671,6 @@ function persistOrder(array $input, ?array $existingMergeKeys = null): array {
 
     $input = normalizeOrderChannel($input);
 
-    // Deduz estoque caso o pedido ainda não tenha sido processado
-    if (empty($input['stockDeducted']) && !empty($input['items']) && is_array($input['items'])) {
-        $deducted = decrementOrderStock($input['items']);
-        $input['stockDeducted'] = true;
-        if (!empty($deducted)) {
-            $input['deductedStockItems'] = $deducted;
-        }
-    }
-
     $now = date('c');
     if (empty($input['id'])) {
         $input['id'] = 'ord_' . time() . '_' . substr(md5(uniqid(mt_rand(), true)), 0, 6);
@@ -386,79 +680,145 @@ function persistOrder(array $input, ?array $existingMergeKeys = null): array {
     }
     $input['updatedAt'] = $now;
 
-    // 1. Salva localmente IMEDIATAMENTE (nunca perde o pedido)
-    $local = readLocalOrders();
-    // Verifica se já existe para atualizar ou inserir no topo
-    $foundIdx = -1;
-    $cleanCode = strtoupper(ltrim($input['code'], '#'));
-    foreach ($local as $idx => $existing) {
-        $existCode = strtoupper(ltrim((string)($existing['code'] ?? ''), '#'));
-        $existId = (string)($existing['id'] ?? '');
-        if (($existId !== '' && $existId === $input['id']) || ($cleanCode !== '' && $existCode === $cleanCode)) {
-            $foundIdx = $idx;
-            break;
+    // 1. Salva localmente sob lock exclusivo de pedidos + estoque
+    $finalRecord = withOrdersLock(static function () use ($input, $existingMergeKeys, $now): array {
+        $local = readLocalOrders();
+        $foundIdx = -1;
+        $cleanCode = strtoupper(ltrim($input['code'], '#'));
+        foreach ($local as $idx => $existing) {
+            $existCode = strtoupper(ltrim((string)($existing['code'] ?? ''), '#'));
+            $existId = (string)($existing['id'] ?? '');
+            if (($existId !== '' && $existId === $input['id']) || ($cleanCode !== '' && $existCode === $cleanCode)) {
+                $foundIdx = $idx;
+                break;
+            }
         }
-    }
 
-    if ($foundIdx >= 0) {
-        if ($existingMergeKeys !== null) {
-            $input = array_intersect_key($input, array_flip($existingMergeKeys));
-            $input['updatedAt'] = $now;
-        }
-        $local[$foundIdx] = array_merge($local[$foundIdx], $input);
-        $finalRecord = $local[$foundIdx];
-    } else {
-        array_unshift($local, $input);
-        $finalRecord = $input;
-    }
-    saveLocalOrders($local);
-
-    // 2. Tenta sincronizar com a VPS
-    $vps = callVpsOrders('POST', VPS_API_ORDERS, $finalRecord);
-    if ($vps !== null && isset($vps['order']) && is_array($vps['order'])) {
-        $merged = array_merge($finalRecord, $vps['order']);
-        if (empty($merged['items']) && !empty($finalRecord['items'])) {
-            $merged['items'] = $finalRecord['items'];
-        }
-        $finalRecord = normalizeOrderChannel($merged);
-        // Atualiza local com IDs retornados pela VPS se houver
         if ($foundIdx >= 0) {
-            $local[$foundIdx] = $finalRecord;
+            $patch = $input;
+            if ($existingMergeKeys !== null) {
+                $patch = array_intersect_key($input, array_flip($existingMergeKeys));
+                $patch['updatedAt'] = $now;
+            }
+            $candidate = normalizeOrderChannel(array_merge($local[$foundIdx], $patch));
         } else {
-            $local[0] = $finalRecord;
+            $candidate = $input;
+        }
+
+        // Deduz estoque APENAS se o pedido estiver efetivamente PAGO e ainda não deduzido
+        if (empty($candidate['stockDeducted']) && isOrderPaidForStock($candidate) && !empty($candidate['items']) && is_array($candidate['items'])) {
+            $stockRes = decrementOrderStockAtomic($candidate['items']);
+            if (!empty($stockRes['conflict'])) {
+                $candidate['stockDeducted'] = false;
+                $candidate['stockConflict'] = true;
+                $candidate['stockConflictItems'] = $stockRes['conflictItems'];
+            } else {
+                $candidate['stockDeducted'] = true;
+                if (!empty($stockRes['deducted'])) {
+                    $candidate['deductedStockItems'] = $stockRes['deducted'];
+                }
+            }
+        }
+
+        if ($foundIdx >= 0) {
+            $local[$foundIdx] = $candidate;
+        } else {
+            array_unshift($local, $candidate);
         }
         saveLocalOrders($local);
+        return $candidate;
+    });
+
+    // 2. Tenta sincronizar com a VPS (preservando controle de estoque local)
+    $vps = callVpsOrders('POST', VPS_API_ORDERS, $finalRecord);
+    if ($vps !== null && isset($vps['order']) && is_array($vps['order'])) {
+        $vpsOrder = $vps['order'];
+        $finalRecord = withOrdersLock(static function () use ($finalRecord, $vpsOrder): array {
+            $local = readLocalOrders();
+            $cleanCode = strtoupper(ltrim((string)($finalRecord['code'] ?? ''), '#'));
+            $targetId = (string)($finalRecord['id'] ?? '');
+            $idxMatch = -1;
+            foreach ($local as $idx => $existing) {
+                $existCode = strtoupper(ltrim((string)($existing['code'] ?? ''), '#'));
+                $existId = (string)($existing['id'] ?? '');
+                if (($targetId !== '' && $existId === $targetId) || ($cleanCode !== '' && $existCode === $cleanCode)) {
+                    $idxMatch = $idx;
+                    break;
+                }
+            }
+            $base = $idxMatch >= 0 ? $local[$idxMatch] : $finalRecord;
+            $merged = array_merge($base, $vpsOrder);
+            if (empty($merged['items']) && !empty($base['items'])) {
+                $merged['items'] = $base['items'];
+            }
+            // Preserva flags locais de baixa/conflito de estoque
+            foreach (['stockDeducted', 'deductedStockItems', 'stockConflict', 'stockConflictItems'] as $k) {
+                if (array_key_exists($k, $base)) {
+                    $merged[$k] = $base[$k];
+                }
+            }
+            $merged = normalizeOrderChannel($merged);
+            if ($idxMatch >= 0) {
+                $local[$idxMatch] = $merged;
+                saveLocalOrders($local);
+            }
+            return $merged;
+        });
     }
 
     return $finalRecord;
 }
 
 /**
- * Atualiza um pedido existente por ID ou Código
+ * Atualiza um pedido existente por ID ou Código (realiza baixa atômica ao confirmar pagamento).
  */
 function updateOrder(string $idOrCode, array $updateData): ?array {
     $searchCode = strtoupper(ltrim($idOrCode, '#'));
     $searchId = strtolower($idOrCode);
-    $local = readLocalOrders();
-    $foundIdx = -1;
 
-    foreach ($local as $idx => $item) {
-        $c = strtoupper(ltrim((string)($item['code'] ?? ''), '#'));
-        $i = strtolower((string)($item['id'] ?? ''));
-        if (($searchCode !== '' && $c === $searchCode) || ($searchId !== '' && $i === $searchId)) {
-            $foundIdx = $idx;
-            break;
+    $updated = withOrdersLock(static function () use ($searchCode, $searchId, $updateData): ?array {
+        $local = readLocalOrders();
+        $foundIdx = -1;
+
+        foreach ($local as $idx => $item) {
+            $c = strtoupper(ltrim((string)($item['code'] ?? ''), '#'));
+            $i = strtolower((string)($item['id'] ?? ''));
+            if (($searchCode !== '' && $c === $searchCode) || ($searchId !== '' && $i === $searchId)) {
+                $foundIdx = $idx;
+                break;
+            }
         }
-    }
 
-    if ($foundIdx < 0) {
+        if ($foundIdx < 0) {
+            return null;
+        }
+
+        $updateData['updatedAt'] = date('c');
+        $candidate = normalizeOrderChannel(array_merge($local[$foundIdx], $updateData));
+
+        // Se o pedido passou a estar PAGO e ainda não teve o estoque deduzido, deduz atomicamente agora
+        if (empty($candidate['stockDeducted']) && empty($candidate['stockConflict']) && isOrderPaidForStock($candidate) && !empty($candidate['items']) && is_array($candidate['items'])) {
+            $stockRes = decrementOrderStockAtomic($candidate['items']);
+            if (!empty($stockRes['conflict'])) {
+                $candidate['stockDeducted'] = false;
+                $candidate['stockConflict'] = true;
+                $candidate['stockConflictItems'] = $stockRes['conflictItems'];
+            } else {
+                $candidate['stockDeducted'] = true;
+                if (!empty($stockRes['deducted'])) {
+                    $candidate['deductedStockItems'] = $stockRes['deducted'];
+                }
+            }
+        }
+
+        $local[$foundIdx] = $candidate;
+        saveLocalOrders($local);
+        return $candidate;
+    });
+
+    if ($updated === null) {
         return null;
     }
-
-    $updateData['updatedAt'] = date('c');
-    $local[$foundIdx] = normalizeOrderChannel(array_merge($local[$foundIdx], $updateData));
-    $updated = $local[$foundIdx];
-    saveLocalOrders($local);
 
     // Sincroniza Meio Caminho se o pedido foi pago / concluído
     $st = strtolower((string)($updated['status'] ?? ''));

@@ -52,6 +52,8 @@
       const imageAssetKey = typeof image === 'string' && image.startsWith('data:')
         ? `cart-image-${item.id || item.slug || index}`
         : item.imageAssetKey || '';
+      const rawMaxStock = item.maxStock !== undefined ? Number(item.maxStock) : (item.stock !== undefined ? Number(item.stock) : null);
+      const maxStock = (rawMaxStock !== null && Number.isFinite(rawMaxStock) && rawMaxStock >= 0) ? Math.floor(rawMaxStock) : null;
       return {
         id: item.id,
         brand: item.brand || '',
@@ -64,6 +66,7 @@
         type: item.type || '',
         category: item.category || '',
         qty: Math.max(1, Number(item.qty) || 1),
+        maxStock,
         // Item adicionado pela Coleção VIP: preço VIP (o servidor confere o token antes de aplicar).
         vipPricing: item.vipPricing === true,
         vipDiscountPercent: item.vipPricing === true ? Number(item.vipDiscountPercent) || 0 : 0,
@@ -308,14 +311,55 @@
     if (dom.totalEl) dom.totalEl.textContent = formatCurrency(getTotal());
   }
 
+  function resolveProductMaxStock(product) {
+    const catalog = resolveCatalogProduct(product, product);
+    const candidates = [
+      catalog?.stock,
+      product?.stock,
+      product?.maxStock
+    ];
+    for (const val of candidates) {
+      if (val === null || val === undefined || val === '') continue;
+      const num = Number(val);
+      if (Number.isFinite(num) && num >= 0) return Math.floor(num);
+    }
+    return Infinity;
+  }
+
+  function getTotalProductQtyInCart(product) {
+    const id = productIdentity(product);
+    if (!id) return 0;
+    return cartItems.reduce((sum, item) => {
+      return productIdentity(item) === id ? sum + (Number(item.qty) || 1) : sum;
+    }, 0);
+  }
+
   // ── Add item ──
   function addItem(product) {
-    const qty = Math.max(1, Math.floor(Number(product.qty) || 1));
+    let qty = Math.max(1, Math.floor(Number(product.qty) || 1));
+    const maxStock = resolveProductMaxStock(product);
+    if (maxStock <= 0) {
+      showToast(null, 'Produto esgotado', [product.brand, product.name].filter(Boolean).join(' — '));
+      return;
+    }
+
+    const totalAlreadyInCart = getTotalProductQtyInCart(product);
+    const remainingAllowed = maxStock - totalAlreadyInCart;
+    if (Number.isFinite(maxStock) && remainingAllowed <= 0) {
+      openCart();
+      showToast(null, 'Quantidade máxima em estoque', 'Todas as unidades disponíveis já estão no seu carrinho.');
+      return;
+    }
+    if (Number.isFinite(maxStock) && qty > remainingAllowed) {
+      qty = remainingAllowed;
+    }
+
     const index = findVariantIndex(product);
     const existing = index === -1 ? null : cartItems[index];
 
     if (existing) {
       existing.qty = (existing.qty || 1) + qty;
+      if (Number.isFinite(maxStock)) existing.maxStock = maxStock;
       const fallbackVariant = defaultVariant(product);
       if (isPlaceholderColor(existing.color)) {
         const realColor = isPlaceholderColor(product.color) ? fallbackVariant.color : product.color;
@@ -326,7 +370,9 @@
         if (!isPlaceholderSize(realSize)) existing.size = realSize;
       }
     } else {
-      cartItems.push({ ...product, qty });
+      const nextItem = { ...product, qty };
+      if (Number.isFinite(maxStock)) nextItem.maxStock = maxStock;
+      cartItems.push(nextItem);
     }
 
     cartStorage.save(cartItems);
@@ -354,7 +400,13 @@
   function increaseItem(idx) {
     const item = cartItems[idx];
     if (!item) return;
+    const maxStock = resolveProductMaxStock(item);
+    if (Number.isFinite(maxStock) && getTotalProductQtyInCart(item) >= maxStock) {
+      showToast(null, 'Limite de estoque atingido', 'Não há mais unidades disponíveis deste produto.');
+      return;
+    }
     item.qty = (item.qty || 1) + 1;
+    if (Number.isFinite(maxStock)) item.maxStock = maxStock;
     cartStorage.save(cartItems);
     announceCartChange();
     updateBadge();

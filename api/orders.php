@@ -119,10 +119,27 @@ switch ($method) {
             $created = persistOrder($input);
             $out = $created;
         } else {
-            // Navegador do cliente: pedido novo nasce "novo" (pagamento só é confirmado pelos webhooks) e,
+            // Navegador do cliente: se for um pedido novo (ex.: WhatsApp), valida antes se os itens ainda têm estoque.
+            $incomingCode = trim((string)($input['code'] ?? ''));
+            $alreadyExists = ($incomingCode !== '' && findOrderByCode($incomingCode) !== null);
+            if (!$alreadyExists && !empty($input['items']) && is_array($input['items'])) {
+                $stockCheck = validateOrderStockAvailability($input['items']);
+                if (!$stockCheck['ok']) {
+                    http_response_code(409);
+                    echo json_encode([
+                        'success' => false,
+                        'outOfStock' => true,
+                        'unavailableItems' => $stockCheck['unavailable'],
+                        'error' => $stockCheck['message']
+                    ]);
+                    exit;
+                }
+            }
+
+            // Pedido novo nasce "novo" (pagamento só é confirmado pelos webhooks/admin) e,
             // se o pedido já existe, só o rastreamento de campanha é aceito.
             $input['status'] = 'novo';
-            unset($input['paymentStatus'], $input['paidAt'], $input['mercadopagoPaymentId']);
+            unset($input['paymentStatus'], $input['paidAt'], $input['mercadopagoPaymentId'], $input['stockDeducted']);
             $created = persistOrder($input, ['tracking']);
             $out = array_intersect_key($created, array_flip(['id', 'code', 'status', 'createdAt']));
         }
