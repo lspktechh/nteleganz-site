@@ -2486,16 +2486,20 @@
       });
     }
 
-    // Captura inicial para o painel Meio Caminho caso o cliente preencha e hesite
+    // Captura inicial para o painel Meio Caminho caso o cliente preencha e hesite (com debounce)
+    let mcBlurTimer = null;
     ['chk-name', 'chk-email', 'chk-phone', 'chk-cpf'].forEach(id => {
       const el = document.getElementById(id);
       if (el) {
         el.addEventListener('blur', () => {
-          const ph = getVal('chk-phone').replace(/\D/g, '');
-          const nm = getVal('chk-name');
-          if (nm.length >= 3 && ph.length >= 10) {
-            syncMeioCaminho(1);
-          }
+          clearTimeout(mcBlurTimer);
+          mcBlurTimer = setTimeout(() => {
+            const ph = getVal('chk-phone').replace(/\D/g, '');
+            const nm = getVal('chk-name');
+            if (nm.length >= 3 && ph.length >= 10) {
+              syncMeioCaminho(1);
+            }
+          }, 400);
         });
       }
     });

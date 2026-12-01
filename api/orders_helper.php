@@ -820,38 +820,37 @@ function updateOrder(string $idOrCode, array $updateData): ?array {
         return null;
     }
 
-    // Sincroniza Meio Caminho se o pedido foi pago / concluído
+    // Sincroniza Meio Caminho se o pedido foi pago / concluído (sob lock e gravação atômica)
     $st = strtolower((string)($updated['status'] ?? ''));
     $pst = strtolower((string)($updated['paymentStatus'] ?? ''));
     if ($st === 'pago' || $st === 'confirmado' || $pst === 'approved' || $pst === 'paid') {
         try {
-            $liveFile = __DIR__ . '/../data/abandoned_checkouts.live.json';
-            $baseFile = __DIR__ . '/../data/abandoned_checkouts.json';
-            $targetFile = file_exists($liveFile) ? $liveFile : $baseFile;
-            if (file_exists($targetFile)) {
-                $raw = @file_get_contents($targetFile);
-                $d = $raw ? @json_decode($raw, true) : null;
-                if (is_array($d) && !empty($d['checkouts'])) {
+            require_once __DIR__ . '/lib/abandoned_store.php';
+            $codeClean = strtoupper(ltrim((string)($updated['code'] ?? ''), '#'));
+            $orderCodeVal = (string)($updated['code'] ?? '');
+            if ($codeClean !== '') {
+                nte_abandoned_with_lock(static function () use ($codeClean, $orderCodeVal): void {
+                    $list = nte_abandoned_read_strict();
+                    $prevCount = count($list);
+                    if ($prevCount === 0) return;
+
                     $changed = false;
-                    $codeClean = strtoupper(ltrim((string)($updated['code'] ?? ''), '#'));
-                    foreach ($d['checkouts'] as &$chk) {
+                    foreach ($list as &$chk) {
                         $chkCode = strtoupper(ltrim((string)($chk['orderCode'] ?? ''), '#'));
-                        if ($codeClean !== '' && $chkCode === $codeClean && empty($chk['recovered'])) {
+                        if ($chkCode === $codeClean && empty($chk['recovered'])) {
                             $chk['status'] = 'recuperado';
                             $chk['recovered'] = true;
                             $chk['finalizado'] = true;
-                            $chk['orderCode'] = $updated['code'] ?? '';
+                            $chk['orderCode'] = $orderCodeVal;
                             $chk['finalizedAt'] = date('c');
                             $changed = true;
                         }
                     }
                     unset($chk);
                     if ($changed) {
-                        $newPayload = json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-                        @file_put_contents($liveFile, $newPayload, LOCK_EX);
-                        @file_put_contents($baseFile, $newPayload, LOCK_EX);
+                        nte_abandoned_write_atomic($list, false, $prevCount);
                     }
-                }
+                });
             }
         } catch (\Throwable $e) {}
     }
