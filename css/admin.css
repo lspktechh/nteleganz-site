@@ -3386,15 +3386,24 @@ select.form-control {
     white-space: normal !important;
     word-break: break-word;
   }
-  #panel-meio-caminho .data-table th:nth-child(1) { width: 9%; min-width: 0 !important; }
-  #panel-meio-caminho .data-table th:nth-child(2) { width: 11%; }
+  #panel-meio-caminho .data-table th:nth-child(1) { width: 10%; min-width: 0 !important; }
+  #panel-meio-caminho .data-table th:nth-child(2) { width: 10%; }
   #panel-meio-caminho .data-table th:nth-child(3) { width: 15%; }
-  #panel-meio-caminho .data-table th:nth-child(4) { width: 14%; }
+  #panel-meio-caminho .data-table th:nth-child(4) { width: 13%; }
   #panel-meio-caminho .data-table th:nth-child(5) { width: 11%; }
   #panel-meio-caminho .data-table th:nth-child(6) { width: 16%; }
-  #panel-meio-caminho .data-table th:nth-child(7) { width: 7%; }
-  #panel-meio-caminho .data-table th:nth-child(8) { width: 9%; }
-  #panel-meio-caminho .data-table th:nth-child(9) { width: 8%; }
+  #panel-meio-caminho .data-table th:nth-child(7) { width: 8%; }
+  #panel-meio-caminho .data-table th:nth-child(8) { width: 8%; }
+  #panel-meio-caminho .data-table th:nth-child(9) { width: 9%; }
+  #panel-meio-caminho .data-table td:nth-child(1),
+  #panel-meio-caminho .data-table td:nth-child(7) {
+    white-space: nowrap !important;
+    word-break: normal !important;
+  }
+  #panel-meio-caminho .data-table td:nth-child(9) > div {
+    flex-wrap: wrap;
+    gap: 4px !important;
+  }
   #panel-meio-caminho .data-table td:nth-child(4) {
     overflow-wrap: anywhere;
   }
