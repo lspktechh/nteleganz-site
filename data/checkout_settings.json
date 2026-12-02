@@ -1,5 +1,5 @@
 {
-  "mode": "schedule",
+  "mode": "always_wpp",
   "wppStartTime": "09:00",
   "wppEndTime": "19:00",
   "wppActiveDays": [
@@ -13,5 +13,6 @@
   "timezone": "America/Sao_Paulo",
   "wppButtonText": "Finalizar pedido no WhatsApp",
   "bankButtonText": "Finalizar Pedido Seguro",
-  "updatedAt": "2026-11-01T21:00:00-03:00"
+  "updatedAt": "2026-12-02T00:00:00-03:00",
+  "routingVersion": 2
 }

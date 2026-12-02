@@ -1,14 +1,20 @@
 /**
  * NT Eleganz — Dynamic Checkout Controller
- * Roteamento Dinâmico de Checkout: WhatsApp (Expediente) vs. Checkout online Mercado Pago (Fora de Expediente)
- * Respeita o Horário Oficial de Brasília e configurações salvas no Painel Admin.
+ * Chave de checkout: define o que a loja oferece para fechar o pedido, conforme o painel
+ * (Configurações → Roteamento de Checkout Dinâmico):
+ *   always_wpp  → só WhatsApp (o checkout online fica escondido e desligado)
+ *   both        → os dois (o cliente escolhe)
+ *   always_bank → só checkout online (Mercado Pago)
+ *   schedule    → WhatsApp no expediente configurado; fora dele, checkout online
+ * Respeita o Horário Oficial de Brasília. Enquanto a configuração do servidor não chega, vale o último
+ * valor guardado no navegador e, na primeira visita, "só WhatsApp" (o mais restritivo).
  */
 (function () {
   'use strict';
 
   const STORAGE_KEY = 'nte_checkout_settings';
   const DEFAULT_SETTINGS = {
-    mode: 'schedule', // 'schedule' | 'always_wpp' | 'always_bank'
+    mode: 'always_wpp', // 'always_wpp' | 'both' | 'always_bank' | 'schedule'
     wppStartTime: '09:00',
     wppEndTime: '19:00',
     wppActiveDays: [1, 2, 3, 4, 5, 6], // 1=Seg a 6=Sáb
@@ -73,24 +79,17 @@
   }
 
   /**
-   * Determina se o atendimento via WhatsApp está ativo no momento
+   * Modo "schedule": o expediente do WhatsApp está aberto agora?
    */
-  function isWhatsAppActive() {
-    const mode = currentSettings.mode || 'schedule';
-
-    if (mode === 'always_wpp') return true;
-    if (mode === 'always_bank') return false;
-
-    // Modo dinâmico por horário (schedule)
+  function isInsideWhatsAppSchedule() {
     const bsb = getBrasiliaTime();
 
-    // Valida dia da semana
     const activeDays = Array.isArray(currentSettings.wppActiveDays)
       ? currentSettings.wppActiveDays
       : [1, 2, 3, 4, 5, 6];
 
     if (!activeDays.includes(bsb.dayOfWeek)) {
-      return false; // Dia desmarcado -> Checkout do Banco
+      return false; // Dia desmarcado -> fora do expediente
     }
 
     const [startH, startM] = (currentSettings.wppStartTime || '09:00').split(':').map(Number);
@@ -101,14 +100,30 @@
 
     if (startMinutes <= endMinutes) {
       return bsb.totalMinutes >= startMinutes && bsb.totalMinutes < endMinutes;
-    } else {
-      // Atravessa meia-noite (ex: 20:00 às 06:00)
-      return bsb.totalMinutes >= startMinutes || bsb.totalMinutes < endMinutes;
     }
+    // Atravessa meia-noite (ex: 20:00 às 06:00)
+    return bsb.totalMinutes >= startMinutes || bsb.totalMinutes < endMinutes;
   }
 
+  /**
+   * O que a loja oferece agora: 'whatsapp' | 'bank' | 'both'
+   */
   function getActiveCheckout() {
-    return isWhatsAppActive() ? 'whatsapp' : 'bank';
+    const mode = currentSettings.mode || 'always_wpp';
+    if (mode === 'both') return 'both';
+    if (mode === 'always_bank') return 'bank';
+    if (mode === 'schedule') return isInsideWhatsAppSchedule() ? 'whatsapp' : 'bank';
+    return 'whatsapp'; // always_wpp e qualquer valor desconhecido
+  }
+
+  /** O atendimento pelo WhatsApp está disponível para fechar pedido? */
+  function isWhatsAppActive() {
+    return getActiveCheckout() !== 'bank';
+  }
+
+  /** O pagamento online (Mercado Pago) está disponível para fechar pedido? */
+  function isOnlineCheckoutAllowed() {
+    return getActiveCheckout() !== 'whatsapp';
   }
 
   /**
@@ -127,21 +142,38 @@
     </svg>
   `;
 
+  function setVisible(el, visible) {
+    if (!el) return;
+    el.style.display = visible ? '' : 'none';
+    el.setAttribute('aria-hidden', visible ? 'false' : 'true');
+  }
+
   /**
    * Atualiza a interface gráfica dos botões na página atual
    */
   function applyDynamicCheckoutUI() {
-    const isWpp = isWhatsAppActive();
+    const active = getActiveCheckout();
+    const showWpp = active !== 'bank';
+    const showOnline = active !== 'whatsapp';
 
-    // 1. Botão de Checkout no Carrinho Lateral (#cart-checkout-btn)
-    // Se a interface já possui o botão duplo (#cart-checkout-online-btn), preserva o layout oficial dual
+    // Marca a página para quem quiser estilizar por modo
+    document.documentElement.setAttribute('data-checkout-mode', active);
+
+    // 1. Carrinho lateral
     const onlineBtn = document.getElementById('cart-checkout-online-btn');
     const cartBtn = document.getElementById('cart-checkout-btn');
-    if (cartBtn && !onlineBtn) {
-      if (isWpp) {
+    if (onlineBtn) {
+      // Layout dual oficial: "Finalizar Compra no Site" + "OU" + WhatsApp. Cada peça aparece só se o modo permitir.
+      setVisible(onlineBtn, showOnline);
+      setVisible(document.querySelector('.cart-checkout-divider'), showOnline && showWpp);
+      setVisible(cartBtn, showWpp);
+      const cartNote = cartBtn && cartBtn.nextElementSibling;
+      if (cartNote && cartNote.tagName === 'P') setVisible(cartNote, showWpp);
+    } else if (cartBtn) {
+      // Layout de botão único (um único botão que troca de função conforme o modo)
+      if (showWpp) {
         cartBtn.className = 'btn btn-whatsapp';
         cartBtn.innerHTML = `${WPP_ICON_SVG}<span>${currentSettings.wppButtonText || 'Finalizar pedido no WhatsApp'}</span>`;
-        // Subtítulo do carrinho
         const cartSub = cartBtn.nextElementSibling;
         if (cartSub && cartSub.tagName === 'P') {
           cartSub.textContent = 'Revise os itens e conclua o atendimento com nossa equipe.';
@@ -149,7 +181,6 @@
       } else {
         cartBtn.className = 'btn btn-gold';
         cartBtn.innerHTML = `${BANK_ICON_SVG}<span>${currentSettings.bankButtonText || 'Finalizar Pedido Seguro'}</span>`;
-        // Subtítulo do carrinho
         const cartSub = cartBtn.nextElementSibling;
         if (cartSub && cartSub.tagName === 'P') {
           cartSub.textContent = 'Ambiente 100% seguro • Pix ou Cartão em até 12x via Mercado Pago';
@@ -157,15 +188,15 @@
       }
     }
 
-    // 2. Botão de Ação Direta na Página do Produto (#buy-whatsapp-btn)
+    // 2. Botão de ação direta na página do produto: só muda de cara quando a loja é só checkout online
     const buyBtn = document.getElementById('buy-whatsapp-btn');
     if (buyBtn) {
-      if (isWpp) {
-        buyBtn.className = 'btn btn-whatsapp btn-lg';
-        buyBtn.innerHTML = `${WPP_ICON_SVG}<span>Pedir pelo WhatsApp</span>`;
-      } else {
+      if (active === 'bank') {
         buyBtn.className = 'btn btn-gold btn-lg';
         buyBtn.innerHTML = `${BANK_ICON_SVG}<span>Comprar Agora (Checkout Seguro)</span>`;
+      } else {
+        buyBtn.className = 'btn btn-whatsapp btn-lg';
+        buyBtn.innerHTML = `${WPP_ICON_SVG}<span>Pedir pelo WhatsApp</span>`;
       }
     }
   }
@@ -176,32 +207,32 @@
   function routeCheckout(items, totalFormatted) {
     if (!items || items.length === 0) return;
 
-    if (isWhatsAppActive()) {
-      // ── MODO WHATSAPP: atendimento direto com equipe ──
+    if (getActiveCheckout() === 'whatsapp') {
+      // ── WHATSAPP: atendimento direto com a equipe ──
       if (window.ntWpp?.checkout) {
         window.ntWpp.checkout(items, totalFormatted);
       } else {
         window.location.href = `https://wa.me/5575999283496?text=${encodeURIComponent('Olá! Vim pelo site da NT Eleganz e gostaria de finalizar meu pedido.')}`;
       }
     } else {
-      // ── MODO CHECKOUT ONLINE (Mercado Pago): checkout dedicado ──
+      // ── CHECKOUT ONLINE (Mercado Pago): página dedicada ──
       window.location.href = '/checkout/';
     }
   }
 
   /**
-   * Compra imediata na PDP (adiciona ao carrinho e já manda pro checkout)
+   * Compra imediata na página do produto. Só vai para o checkout online quando a loja é só checkout
+   * online; em "só WhatsApp" e em "os dois" o botão de comprar da página do produto pede pelo WhatsApp.
    */
   function routeDirectBuy(product, size, color, qty) {
     if (!product) return;
 
-    if (isWhatsAppActive()) {
-      window.ntWpp?.orderProduct(product, size, color, qty);
-    } else {
-      // No modo checkout banco: adiciona o item ao carrinho e já redireciona para /checkout/
+    if (getActiveCheckout() === 'bank') {
       const itemToAdd = { ...product, size: size || '', color: color || '', qty: qty || 1 };
       window.ntCart?.add(itemToAdd);
       window.location.href = '/checkout/';
+    } else {
+      window.ntWpp?.orderProduct(product, size, color, qty);
     }
   }
 
@@ -222,17 +253,15 @@
     } catch (_) {}
   }
 
-  // Intercepta e aprimora a função de checkout do carrinho
+  // Layout de botão único (sem o botão "Finalizar Compra no Site"): intercepta o checkout do carrinho
   function hookCart() {
-    const onlineBtn = document.getElementById('cart-checkout-online-btn');
-    if (onlineBtn) {
-      // Quando ambos os botões estão presentes no carrinho (layout dual oficial):
-      // #cart-checkout-btn chama checkoutWhatsApp e #cart-checkout-online-btn chama checkoutOnline
+    if (document.getElementById('cart-checkout-online-btn')) {
+      // Layout dual: #cart-checkout-btn chama checkoutWhatsApp e #cart-checkout-online-btn chama
+      // checkoutOnline (que, em "só WhatsApp", cai no WhatsApp: ver js/cart.js). Nada a interceptar.
       return;
     }
 
     if (window.ntCart && !window.ntCart.__dynamicHooked) {
-      const originalCheckout = window.ntCart.checkout;
       window.ntCart.checkout = function () {
         const items = window.ntCart.items() || [];
         if (items.length === 0) return;
@@ -261,32 +290,9 @@
     }
   }
 
-  // Intercepta o botão de comprar na página do produto se for checkout banco
-  function hookProductPage() {
-    const buyBtn = document.getElementById('buy-whatsapp-btn');
-    if (buyBtn && !buyBtn.__dynamicHooked) {
-      const originalClick = buyBtn.onclick;
-      buyBtn.onclick = function (e) {
-        if (!isWhatsAppActive()) {
-          e?.preventDefault?.();
-          e?.stopPropagation?.();
-          // Simula compra imediata indo para /checkout/
-          const addBtn = document.getElementById('add-to-cart-btn');
-          if (addBtn) addBtn.click();
-          window.location.href = '/checkout/';
-          return false;
-        } else if (typeof originalClick === 'function') {
-          return originalClick.call(this, e);
-        }
-      };
-      buyBtn.__dynamicHooked = true;
-    }
-  }
-
   function init() {
     applyDynamicCheckoutUI();
     hookCart();
-    hookProductPage();
     fetchSettings();
 
     // Revalidação a cada 60 segundos (para virada exata de horário)
@@ -305,16 +311,17 @@
   window.addEventListener('load', () => {
     applyDynamicCheckoutUI();
     hookCart();
-    hookProductPage();
   });
 
   // Exportação global
   window.NTDynamicCheckout = {
     isWhatsAppActive,
+    isOnlineCheckoutAllowed,
     getActiveCheckout,
     getSettings: () => ({ ...currentSettings }),
     getStatus: () => ({
       isWhatsAppActive: isWhatsAppActive(),
+      isOnlineCheckoutAllowed: isOnlineCheckoutAllowed(),
       activeCheckout: getActiveCheckout(),
       bsbTime: getBrasiliaTime(),
       mode: currentSettings.mode

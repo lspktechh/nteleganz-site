@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/lib/live_data.php';
 require_once __DIR__ . '/lib/admin_guard.php';
+require_once __DIR__ . '/lib/checkout_mode.php';
 require_once __DIR__ . '/lib/vip_auth.php';
 
 const MP_SETTINGS_FILE = __DIR__ . '/../data/mercadopago_settings.json';
@@ -539,6 +540,7 @@ if (isset($data['action']) && $data['action'] === 'apple_pay_cert_upload') {
 
 // Ação: Gerar Token de Cartão via API Mercado Pago (Proxy seguro)
 if (isset($data['action']) && $data['action'] === 'create_card_token') {
+    nte_require_online_checkout(); // chave de checkout em "Só WhatsApp": sem pagamento online
     $settings = readMercadoPagoSettings();
     $pub = $settings['publicKey'];
     $url = MP_CARD_TOKENS_URL . '?public_key=' . urlencode($pub);
@@ -595,6 +597,10 @@ if (isset($data['action']) && $data['action'] === 'check_payment') {
     echo json_encode($checked, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+// Daqui para baixo tudo cria pagamento novo (Pix, cartão, Apple Pay). Com a chave de checkout em
+// "Só WhatsApp" o servidor recusa; webhooks, check_payment e parcelas seguem funcionando.
+nte_require_online_checkout();
 
 $settings = readMercadoPagoSettings();
 $accessToken = trim((string)($settings['accessToken'] ?? ''));
