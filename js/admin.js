@@ -226,7 +226,7 @@
       }
       if (panelId === 'marketing') loadTrackingSettings();
       if (panelId === 'vip') await loadVipPanel();
-      if (panelId === 'configuracoes') { loadSettings(); void loadWhatsAppApiStatus(); }
+      if (panelId === 'configuracoes') { loadSettings(); void initSettingsWhatsAppSection(); }
     } catch (err) {
       console.warn(`Erro ao carregar painel ${panelId}:`, err);
     }
@@ -5108,18 +5108,26 @@
     const cfgText = document.getElementById('cfg-wpp-api-status-text');
     const cfgConnectBtn = document.getElementById('cfg-wpp-api-connect-btn');
     const cfgLogoutBtn = document.getElementById('cfg-wpp-api-logout-btn');
+    const cfgQrWrap = document.getElementById('cfg-wpp-qr-wrap');
     if (cfgDot && cfgText) {
-      cfgDot.style.background = connected ? '#25D366' : '#d9534f';
+      cfgDot.style.background = connected ? '#16a34a' : '#dc2626';
       if (connected) {
         const phoneLabel = st.phone ? ` · ${formatPhoneBR(st.phone) || st.phone}` : '';
-        cfgText.textContent = `Conectado${phoneLabel}`;
-        cfgText.style.color = '#1a7f43';
+        const profileLabel = st.profileName ? ` (${st.profileName})` : '';
+        cfgText.textContent = `Conectado${phoneLabel}${profileLabel}`;
+        cfgText.style.color = '#15803d';
       } else {
-        cfgText.textContent = 'Desconectado';
-        cfgText.style.color = '#b02a2a';
+        cfgText.textContent = 'Desconectado — Escaneie o QR Code abaixo';
+        cfgText.style.color = '#dc2626';
       }
     }
-    if (cfgConnectBtn) cfgConnectBtn.textContent = connected ? 'Gerenciar / Reconectar (QR Code)' : 'Conectar WhatsApp (QR Code)';
+    if (cfgQrWrap) {
+      cfgQrWrap.style.display = connected ? 'none' : 'flex';
+    }
+    if (cfgConnectBtn) {
+      cfgConnectBtn.style.display = connected ? 'none' : '';
+      cfgConnectBtn.textContent = 'Atualizar QR Code';
+    }
     if (cfgLogoutBtn) cfgLogoutBtn.style.display = connected ? '' : 'none';
   }
 
@@ -5288,39 +5296,102 @@
     }, 3000);
   };
 
+  let cfgWppPollTimer = null;
+
+  async function fetchWhatsAppQrCodePayload() {
+    const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch('/api/whatsapp_evolution.php?action=connect', {
+      method: 'POST',
+      headers,
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.connected) {
+      await loadWhatsAppApiStatus();
+      return { connected: true, data };
+    }
+    if (!res.ok || !data.qrBase64) {
+      throw new Error(data.error || 'QR Code ainda não disponível. Tente atualizar em alguns segundos.');
+    }
+    return { connected: false, data };
+  }
+
+  function renderWhatsAppQrContent(container, data, imgSize = 230) {
+    if (!container) return;
+    const src = data.qrBase64.startsWith('data:image') ? data.qrBase64 : `data:image/png;base64,${data.qrBase64}`;
+    container.innerHTML = `
+      <div style="display:flex; flex-direction:column; align-items:center; gap:10px; width:100%;">
+        <div style="background:#ffffff; padding:10px; border-radius:12px; border:1px solid var(--border); box-shadow:0 4px 14px rgba(0,0,0,0.08);">
+          <img src="${src}" alt="QR Code WhatsApp Evolution API" style="width:${imgSize}px; height:${imgSize}px; display:block;" />
+        </div>
+        ${data.pairingCode ? `<div style="font-size:12px; color:var(--text-primary);">Código de pareamento: <strong style="font-family:monospace; letter-spacing:0.1em;">${escHtml(data.pairingCode)}</strong></div>` : ''}
+        <div style="font-size:12px; color:var(--text-secondary); line-height:1.45; max-width:340px;">
+          Abra o WhatsApp no celular da loja, toque em <strong>Aparelhos conectados &gt; Conectar aparelho</strong> e aponte a câmera para o QR Code acima.
+        </div>
+        <div style="font-size:11px; color:var(--text-muted);">Aguardando leitura automaticamente...</div>
+      </div>
+    `;
+  }
+
+  function startSettingsWhatsAppPoll() {
+    if (cfgWppPollTimer) clearInterval(cfgWppPollTimer);
+    cfgWppPollTimer = setInterval(async () => {
+      const panel = document.getElementById('panel-configuracoes');
+      if (!panel || !panel.classList.contains('active')) {
+        clearInterval(cfgWppPollTimer);
+        cfgWppPollTimer = null;
+        return;
+      }
+      const st = await loadWhatsAppApiStatus();
+      if (st.connected) {
+        clearInterval(cfgWppPollTimer);
+        cfgWppPollTimer = null;
+        renderMeioCaminhoTable();
+        showToast('check', 'WhatsApp API Conectado!', 'Agora você pode enviar com fotos direto em 1 clique.');
+      }
+    }, 3000);
+  }
+
+  window.initSettingsWhatsAppSection = async function () {
+    const st = await loadWhatsAppApiStatus();
+    if (!st.connected) {
+      await refreshSettingsWhatsAppQrCode();
+      startSettingsWhatsAppPoll();
+    } else if (cfgWppPollTimer) {
+      clearInterval(cfgWppPollTimer);
+      cfgWppPollTimer = null;
+    }
+  };
+
+  window.refreshSettingsWhatsAppQrCode = async function () {
+    const wrap = document.getElementById('cfg-wpp-qr-wrap');
+    if (!wrap) return;
+    wrap.style.display = 'flex';
+    wrap.innerHTML = '<div style="padding:18px 0; font-size:12.5px; color:var(--text-muted);">Gerando QR Code na Evolution API...</div>';
+    try {
+      const result = await fetchWhatsAppQrCodePayload();
+      if (result.connected) {
+        renderMeioCaminhoTable();
+        return;
+      }
+      renderWhatsAppQrContent(wrap, result.data, 200);
+      startSettingsWhatsAppPoll();
+    } catch (err) {
+      wrap.innerHTML = `<div style="padding:12px; color:#dc2626; font-size:12.5px;">${escHtml(err.message)}</div>`;
+    }
+  };
+
   window.refreshWhatsAppQrCode = async function () {
     const body = document.getElementById('whatsapp-qr-body');
     if (!body) return;
     body.innerHTML = '<div style="padding:24px 0; font-size:13px; color:var(--text-muted);">Gerando QR Code na Evolution API...</div>';
     try {
-      const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
-      const res = await fetch('/api/whatsapp_evolution.php?action=connect', {
-        method: 'POST',
-        headers,
-        body: '{}'
-      });
-      const data = await res.json().catch(() => ({}));
-      if (data.connected) {
-        await loadWhatsAppApiStatus();
+      const result = await fetchWhatsAppQrCodePayload();
+      if (result.connected) {
         openWhatsAppQrModal();
         return;
       }
-      if (!res.ok || !data.qrBase64) {
-        throw new Error(data.error || 'QR Code ainda não disponível. Tente atualizar em alguns segundos.');
-      }
-      const src = data.qrBase64.startsWith('data:image') ? data.qrBase64 : `data:image/png;base64,${data.qrBase64}`;
-      body.innerHTML = `
-        <div style="display:flex; flex-direction:column; align-items:center; gap:12px;">
-          <div style="background:#ffffff; padding:12px; border-radius:14px; border:1px solid var(--border); box-shadow:0 4px 16px rgba(0,0,0,0.08);">
-            <img src="${src}" alt="QR Code WhatsApp Evolution API" style="width:230px; height:230px; display:block;" />
-          </div>
-          ${data.pairingCode ? `<div style="font-size:12px; color:var(--text-primary);">Código de pareamento: <strong style="font-family:monospace; letter-spacing:0.1em;">${escHtml(data.pairingCode)}</strong></div>` : ''}
-          <div style="font-size:12px; color:var(--text-secondary); line-height:1.5; max-width:360px;">
-            Abra o WhatsApp no celular da loja, toque em <strong>Aparelhos conectados &gt; Conectar aparelho</strong> e aponte a câmera para o QR Code acima.
-          </div>
-          <div style="font-size:11px; color:var(--text-muted);">Aguardando leitura automaticamente...</div>
-        </div>
-      `;
+      renderWhatsAppQrContent(body, result.data, 230);
     } catch (err) {
       body.innerHTML = `<div style="padding:18px; color:#dc2626; font-size:13px;">${escHtml(err.message)}</div>`;
     }
@@ -5333,7 +5404,14 @@
       await loadWhatsAppApiStatus();
       renderMeioCaminhoTable();
       showToast('info', 'WhatsApp desconectado', 'Você pode conectar outro número quando quiser.');
-      openWhatsAppQrModal();
+      const qrModal = document.getElementById('whatsapp-qr-modal');
+      if (qrModal && qrModal.classList.contains('open')) {
+        openWhatsAppQrModal();
+      }
+      const cfgPanel = document.getElementById('panel-configuracoes');
+      if (cfgPanel && cfgPanel.classList.contains('active')) {
+        await refreshSettingsWhatsAppQrCode();
+      }
     } catch (err) {
       showToast('error', 'Erro ao desconectar', err.message);
     }
