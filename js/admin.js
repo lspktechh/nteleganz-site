@@ -6642,7 +6642,7 @@
   };
 
   // ── Roteamento de Checkout Dinâmico (WhatsApp vs Checkout Banco) ──
-  let dynamicCheckoutMode = 'schedule';
+  let dynamicCheckoutMode = 'always_wpp';
 
   window.selectCheckoutMode = function (mode, el) {
     dynamicCheckoutMode = mode;
@@ -6665,7 +6665,7 @@
       const data = await res.json();
       const settings = (data && data.settings) ? data.settings : (data || {});
 
-      dynamicCheckoutMode = settings.mode || 'schedule';
+      dynamicCheckoutMode = settings.mode || 'always_wpp';
       document.querySelectorAll('.chk-mode-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.chkMode === dynamicCheckoutMode);
       });
@@ -6716,11 +6716,18 @@
 
     if (dynamicCheckoutMode === 'always_wpp') {
       isWppNow = true;
-      reason = 'Modo Fixo 24h: 100% dos cliques em comprar ou finalizar pedido vão para o WhatsApp da loja.';
-      indicator.innerHTML = '🟢 WhatsApp 24h Ativo';
+      reason = 'Só WhatsApp: 100% dos pedidos vão para o WhatsApp da loja. Os botões de checkout online somem do site e o servidor recusa pagamento novo. Para reativar o pagamento online, escolha "Os dois" e salve.';
+      indicator.innerHTML = '🟢 Só WhatsApp (pagamento online desligado)';
       indicator.style.background = 'rgba(37,211,102,0.15)';
       indicator.style.color = '#25D366';
       indicator.style.borderColor = 'rgba(37,211,102,0.3)';
+    } else if (dynamicCheckoutMode === 'both') {
+      isWppNow = true;
+      reason = 'Os dois: o carrinho mostra "Finalizar Compra no Site" (Pix ou cartão via Mercado Pago) e "Finalizar pedido no WhatsApp", e o cliente escolhe. O pagamento online está ligado.';
+      indicator.innerHTML = '🔀 WhatsApp + Checkout Online';
+      indicator.style.background = 'rgba(201,168,76,0.15)';
+      indicator.style.color = '#c9a84c';
+      indicator.style.borderColor = 'rgba(201,168,76,0.3)';
     } else if (dynamicCheckoutMode === 'always_bank') {
       isWppNow = false;
       reason = 'Modo Fixo 24h: 100% dos cliques em comprar ou finalizar pedido vão para o Checkout Online com pagamento integrado no site.';
@@ -6827,7 +6834,9 @@
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Erro ao salvar configurações de checkout');
+        throw new Error(res.status === 401
+          ? 'Sessão do painel expirada. Saia e entre de novo para salvar.'
+          : (data.error || 'Erro ao salvar configurações de checkout'));
       }
 
       if (alertEl) {
@@ -6835,8 +6844,10 @@
         setTimeout(() => { if (alertEl) alertEl.innerHTML = ''; }, 4500);
       }
 
-      const isWpp = (data.currentStatus && data.currentStatus.isWhatsAppActive !== undefined) ? data.currentStatus.isWhatsAppActive : data.isWhatsAppActive;
-      showToast('check', 'Checkout Dinâmico Salvo!', isWpp ? 'WhatsApp ativo agora' : 'Checkout Banco ativo agora');
+      const activeNow = data.currentStatus && data.currentStatus.activeCheckout;
+      const activeLabel = activeNow === 'both' ? 'WhatsApp e checkout online ativos agora'
+        : (activeNow === 'bank' ? 'Checkout online ativo agora' : 'Só WhatsApp ativo agora (pagamento online desligado)');
+      showToast('check', 'Checkout Dinâmico Salvo!', activeLabel);
       updateDynamicCheckoutLivePreview(data.currentStatus || data);
     } catch (err) {
       if (alertEl) {

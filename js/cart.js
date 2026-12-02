@@ -490,6 +490,13 @@
   // ── Checkout Online Oficial (Mercado Pago • Pix e Cartão até 12x) ──
   function checkoutOnline() {
     if (cartItems.length === 0) return;
+    // Chave de checkout em "só WhatsApp" (Configurações → Roteamento de Checkout): o pagamento online está
+    // desligado, então o pedido segue pelo WhatsApp em vez de ir para /checkout/.
+    const dyn = window.NTDynamicCheckout;
+    if (dyn && typeof dyn.isOnlineCheckoutAllowed === 'function' && !dyn.isOnlineCheckoutAllowed()) {
+      checkoutWhatsApp();
+      return;
+    }
     closeCart();
     window.location.href = '/checkout/';
   }
@@ -582,6 +589,17 @@
     renderCart();
     updateBadge();
     hydrateCartImages();
+
+    // /checkout/ em "só WhatsApp" devolve o cliente à loja com ?abrir=carrinho: abre o carrinho já com o botão do WhatsApp
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('abrir') === 'carrinho') {
+        params.delete('abrir');
+        const rest = params.toString();
+        window.history.replaceState(null, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+        openCart();
+      }
+    } catch (_) {}
 
     // Close on backdrop click
     const backdrop = document.getElementById('overlay-backdrop');

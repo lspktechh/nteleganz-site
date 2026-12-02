@@ -21,6 +21,24 @@
   <link rel="stylesheet" href="/css/reset.css" />
   <link rel="stylesheet" href="/css/checkout-page.css?v=20261109-rev-btn" />
 
+  <!-- Chave de checkout (painel → Configurações → Roteamento de Checkout): em "Só WhatsApp" esta página não
+       funciona, então devolve o cliente à loja com o carrinho aberto (onde está o botão do WhatsApp).
+       Se a consulta falhar a página segue normal; o servidor também recusa pagamento novo nesse modo. -->
+  <script>
+    (function () {
+      try {
+        fetch('/api/checkout_settings.php', { cache: 'no-store' })
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (d && d.currentStatus && d.currentStatus.onlineBlocked) {
+              window.location.replace('/?abrir=carrinho');
+            }
+          })
+          .catch(function () {});
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Mercado Pago Security Script (Anti-Fraude e Device Fingerprint) -->
   <script src="https://www.mercadopago.com/v2/security.js" view="checkout" output="deviceId"></script>
 </head>
