@@ -3371,6 +3371,49 @@ select.form-control {
   background: #b91c1c !important;
 }
 
+@media (min-width: 1180px) {
+  #panel-meio-caminho .table-responsive {
+    overflow-x: hidden;
+  }
+  #panel-meio-caminho .data-table {
+    width: 100%;
+    table-layout: fixed;
+  }
+  #panel-meio-caminho .data-table th,
+  #panel-meio-caminho .data-table td {
+    padding: 10px 6px;
+    font-size: 11px;
+    white-space: normal !important;
+    word-break: break-word;
+  }
+  #panel-meio-caminho .data-table th:nth-child(1) { width: 9%; min-width: 0 !important; }
+  #panel-meio-caminho .data-table th:nth-child(2) { width: 11%; }
+  #panel-meio-caminho .data-table th:nth-child(3) { width: 15%; }
+  #panel-meio-caminho .data-table th:nth-child(4) { width: 14%; }
+  #panel-meio-caminho .data-table th:nth-child(5) { width: 11%; }
+  #panel-meio-caminho .data-table th:nth-child(6) { width: 16%; }
+  #panel-meio-caminho .data-table th:nth-child(7) { width: 7%; }
+  #panel-meio-caminho .data-table th:nth-child(8) { width: 9%; }
+  #panel-meio-caminho .data-table th:nth-child(9) { width: 8%; }
+  #panel-meio-caminho .data-table td:nth-child(4) {
+    overflow-wrap: anywhere;
+  }
+  #panel-meio-caminho .wpp-row-actions {
+    min-width: 0;
+    width: 100%;
+  }
+  #panel-meio-caminho .wpp-api-quick-btn,
+  #panel-meio-caminho .wpp-preview-trigger-btn {
+    max-width: 100%;
+    font-size: 10.5px;
+    padding: 4px 7px;
+  }
+  #panel-meio-caminho .wpp-preview-trigger-btn span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @media (max-width: 880px) {
   .wpp-modal-grid {
     grid-template-columns: 1fr;
@@ -3379,5 +3422,29 @@ select.form-control {
   .wpp-phone-chat-bg {
     min-height: 240px;
     max-height: 320px;
+  }
+}
+
+@media (max-width: 560px) {
+  #whatsapp-modal .modal-header {
+    padding: 14px 16px;
+  }
+  #whatsapp-modal .modal-body {
+    padding: 14px 16px !important;
+    max-height: calc(92vh - 180px) !important;
+  }
+  #whatsapp-modal .modal-footer {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  #whatsapp-modal #whatsapp-api-send-btn {
+    grid-column: 1 / -1;
+    order: -2;
+  }
+  #whatsapp-modal #whatsapp-send-btn {
+    grid-column: 1 / -1;
+    order: -1;
   }
 }

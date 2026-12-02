@@ -226,7 +226,7 @@
       }
       if (panelId === 'marketing') loadTrackingSettings();
       if (panelId === 'vip') await loadVipPanel();
-      if (panelId === 'configuracoes') loadSettings();
+      if (panelId === 'configuracoes') { loadSettings(); void loadWhatsAppApiStatus(); }
     } catch (err) {
       console.warn(`Erro ao carregar painel ${panelId}:`, err);
     }
@@ -3019,6 +3019,7 @@
           <div class="wpp-row-actions">
             <button type="button"
               class="wpp-api-quick-btn ${isApiConnected ? 'is-connected' : 'is-disconnected'}"
+              data-has-images="${resolvedImgs.length > 0 ? '1' : '0'}"
               onclick="sendMeioCaminhoApiQuick('${escHtml(c.id)}', this)"
               title="${isApiConnected ? 'Enviar mensagem e fotos com 1 clique via Evolution API' : 'WhatsApp API desconectado — clique para conectar QR Code'}">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -5101,6 +5102,25 @@
         modalApiLabel.textContent = connected ? 'Enviar via API' : 'API Desconectada (Conectar)';
       }
     }
+
+    // Card de conexão na aba Configurações
+    const cfgDot = document.getElementById('cfg-wpp-api-dot');
+    const cfgText = document.getElementById('cfg-wpp-api-status-text');
+    const cfgConnectBtn = document.getElementById('cfg-wpp-api-connect-btn');
+    const cfgLogoutBtn = document.getElementById('cfg-wpp-api-logout-btn');
+    if (cfgDot && cfgText) {
+      cfgDot.style.background = connected ? '#25D366' : '#d9534f';
+      if (connected) {
+        const phoneLabel = st.phone ? ` · ${formatPhoneBR(st.phone) || st.phone}` : '';
+        cfgText.textContent = `Conectado${phoneLabel}`;
+        cfgText.style.color = '#1a7f43';
+      } else {
+        cfgText.textContent = 'Desconectado';
+        cfgText.style.color = '#b02a2a';
+      }
+    }
+    if (cfgConnectBtn) cfgConnectBtn.textContent = connected ? 'Gerenciar / Reconectar (QR Code)' : 'Conectar WhatsApp (QR Code)';
+    if (cfgLogoutBtn) cfgLogoutBtn.style.display = connected ? '' : 'none';
   }
 
   window.loadWhatsAppApiStatus = async function () {
@@ -5543,8 +5563,8 @@
         <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:8px;">Fotos dos Produtos para Enviar Junto (Evolution API):</label>
         <div class="wpp-product-media-list" id="whatsapp-media-selector">
           ${mediaImages.map((img, idx) => `
-            <label class="wpp-product-media-chip is-selected">
-              <input type="checkbox" value="${idx}" checked onchange="toggleWhatsAppMediaChip(this)">
+            <label class="wpp-product-media-chip ${isMeioCaminho ? 'is-selected' : ''}">
+              <input type="checkbox" value="${idx}" ${isMeioCaminho ? 'checked' : ''} onchange="toggleWhatsAppMediaChip(this)">
               <img src="${escHtml(img.url)}" alt="${escHtml(img.name)}" onerror="this.style.display='none'">
               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:175px;">${escHtml(img.caption || img.name)}</span>
             </label>
