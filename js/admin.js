@@ -2760,6 +2760,7 @@
   window.allMeioCaminho = allMeioCaminho;
 
   window.loadMeioCaminho = async function (showToastFlag = false) {
+    void loadWhatsAppApiStatus();
     try {
       const token = getAnyAdminToken();
       const url = token ? `/api/abandoned_checkouts.php?token=${encodeURIComponent(token)}` : '/api/abandoned_checkouts.php';
@@ -2899,6 +2900,33 @@
     renderMeioCaminhoTable();
   };
 
+  function parseMeioCaminhoCartItems(c) {
+    let cartItems = Array.isArray(c?.items) ? c.items : [];
+    if (!cartItems.length && typeof c?.items === 'string') {
+      try { cartItems = JSON.parse(c.items); } catch (_) {}
+    }
+    if (!cartItems.length && c?.raw_data && c.raw_data.items) {
+      try {
+        cartItems = Array.isArray(c.raw_data.items) ? c.raw_data.items : JSON.parse(c.raw_data.items);
+      } catch (_) {}
+    }
+    return Array.isArray(cartItems) ? cartItems : [];
+  }
+
+  function buildMeioCaminhoGreeting(c, cartItems) {
+    const firstName = c?.name ? c.name.trim().split(' ')[0] : 'Cliente';
+    const isRecovered = (c?.status === 'recuperado' || c?.recovered || c?.finalizado);
+    const isPendingPayment = (c?.status === 'pagamento_pendente' || (c?.orderCode && !isRecovered));
+    const prodSummary = cartItems.length > 0
+      ? cartItems.map(it => it.name || it.title || 'item').join(', ')
+      : 'seu pedido';
+
+    if (isPendingPayment) {
+      return `Olá ${firstName}! Tudo bem? Vi que seu pedido ${c.orderCode ? c.orderCode + ' ' : ''}na NT Eleganz no valor de ${c.total || ''} foi gerado com sucesso e está aguardando a compensação bancária via Pix/Cartão. Posso te enviar uma nova chave Pix Copia e Cola ou ajudar na aprovação imediata?`;
+    }
+    return `Olá ${firstName}! Tudo bem? Vi que você começou seu pedido da ${prodSummary} na NT Eleganz mas parou antes de concluir. Estou enviando a foto da peça para facilitar. Posso te ajudar com alguma dúvida sobre o tamanho, frete ou formas de pagamento?`;
+  }
+
   window.renderMeioCaminhoTable = renderMeioCaminhoTable;
   function renderMeioCaminhoTable() {
     const tbody = document.getElementById('meio-caminho-tbody');
@@ -2932,6 +2960,8 @@
       return;
     }
 
+    const isApiConnected = !!(window.__nteWppApiStatus && window.__nteWppApiStatus.connected);
+
     tbody.innerHTML = filtered.map(c => {
       const clientName = escHtml(c.name || 'Cliente sem nome');
       const cleanDigits = cleanPhoneDigitsBR(c.phone);
@@ -2957,21 +2987,13 @@
       }
 
       // Detalhes dos Produtos
-      let cartItems = Array.isArray(c.items) ? c.items : [];
-      if (!cartItems.length && typeof c.items === 'string') {
-        try { cartItems = JSON.parse(c.items); } catch (_) {}
-      }
-      if (!cartItems.length && c.raw_data && c.raw_data.items) {
-        try {
-          cartItems = Array.isArray(c.raw_data.items) ? c.raw_data.items : JSON.parse(c.raw_data.items);
-        } catch (_) {}
-      }
-      if (!Array.isArray(cartItems)) cartItems = [];
+      const cartItems = parseMeioCaminhoCartItems(c);
+      const resolvedImgs = resolveWhatsAppProductImages(cartItems);
 
       let productsHtml = '';
       if (cartItems.length > 0) {
-        productsHtml = cartItems.map(it => {
-          const itemImg = it.image || it.imageUrl;
+        productsHtml = cartItems.map((it, idx) => {
+          const itemImg = it.image || it.imageUrl || (resolvedImgs[idx] && resolvedImgs[idx].url) || '';
           const itemName = it.name || it.title || 'Produto';
           return `
             <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">
@@ -2986,28 +3008,30 @@
         productsHtml = '<span style="font-size:12px; color:var(--text-muted);">Itens não detalhados</span>';
       }
 
-      // WhatsApp Action Button
+      // WhatsApp Action Buttons (1-clique Evolution API + Prévia estilo WhatsApp)
       let wppBtn = '';
       if (cleanDigits.length >= 10) {
-        const firstName = c.name ? c.name.trim().split(' ')[0] : 'Cliente';
-        const prodSummary = cartItems.length > 0
-          ? cartItems.map(it => it.name || it.title || 'item').join(', ')
-          : 'seu pedido';
-        
-        let greeting = '';
-        if (isPendingPayment) {
-          greeting = `Olá ${firstName}! Tudo bem? Vi que seu pedido ${c.orderCode ? c.orderCode + ' ' : ''}na NT Eleganz no valor de ${c.total || ''} foi gerado com sucesso e está aguardando a compensação bancária via Pix/Cartão. Posso te enviar uma nova chave Pix Copia e Cola ou ajudar na aprovação imediata?`;
-        } else {
-          greeting = `Olá ${firstName}! Tudo bem? Vi que você começou seu pedido da ${prodSummary} na NT Eleganz mas parou antes de concluir. Posso te ajudar com alguma dúvida sobre o tamanho, frete ou formas de pagamento?`;
-        }
-        
-        const wppUrl = `https://wa.me/55${cleanDigits}?text=${encodeURIComponent(greeting)}`;
+        const quickLabel = isApiConnected
+          ? (resolvedImgs.length > 0 ? 'Enviar API c/ Foto' : 'Enviar via API')
+          : 'API Desconectada';
 
         wppBtn = `
-          <a href="${wppUrl}" target="_blank" onclick="markMeioCaminhoContacted('${escHtml(c.id)}')" class="btn btn-sm" style="background:rgba(37,211,102,0.12); color:#168a3f; border:1px solid rgba(37,211,102,0.3); font-weight:700; font-size:11px; padding:4px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:5px; text-decoration:none;" title="Chamar no WhatsApp com mensagem personalizada">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
-            <span>${escHtml(displayPhone)}</span>
-          </a>
+          <div class="wpp-row-actions">
+            <button type="button"
+              class="wpp-api-quick-btn ${isApiConnected ? 'is-connected' : 'is-disconnected'}"
+              onclick="sendMeioCaminhoApiQuick('${escHtml(c.id)}', this)"
+              title="${isApiConnected ? 'Enviar mensagem e fotos com 1 clique via Evolution API' : 'WhatsApp API desconectado — clique para conectar QR Code'}">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              <span>${quickLabel}</span>
+            </button>
+            <button type="button"
+              class="wpp-preview-trigger-btn"
+              onclick="openWhatsAppModalForMeioCaminho('${escHtml(c.id)}')"
+              title="Visualizar prévia no WhatsApp e editar mensagem antes de enviar">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="#16a34a"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
+              <span>${escHtml(displayPhone)} · Prévia</span>
+            </button>
+          </div>
         `;
       } else {
         wppBtn = `<span style="font-size:12px; color:var(--text-muted); opacity:0.6;">${escHtml(displayPhone)}</span>`;
@@ -4971,7 +4995,342 @@
     printShippingLabelDirectly(printContent, pageCss);
   };
 
-  // ── WhatsApp Modal (Modelos e Envio) ──
+  // ── Evolution API (WhatsApp 1-Clique + Prévia Conversa + QR Code) ──
+  window.__nteWppApiStatus = window.__nteWppApiStatus || {
+    connected: false,
+    state: 'unknown',
+    phone: null,
+    profileName: null,
+    loaded: false
+  };
+  let wppQrPollTimer = null;
+
+  function formatPhoneWhatsAppPreview(rawPhone) {
+    const d = cleanPhoneDigitsBR(rawPhone);
+    if (!d) return '+55 Cliente';
+    if (d.length === 11) return `+55 ${d.slice(0, 2)} ${d.slice(2, 7)}-${d.slice(7)}`;
+    if (d.length === 10) return `+55 ${d.slice(0, 2)} ${d.slice(2, 6)}-${d.slice(6)}`;
+    return `+55 ${d}`;
+  }
+
+  function resolveWhatsAppProductImages(rawItems) {
+    const list = Array.isArray(rawItems) ? rawItems : [];
+    const productsCatalog = (typeof allProducts !== 'undefined' && Array.isArray(allProducts)) ? allProducts : (window.allProducts || []);
+    const seenUrls = new Set();
+    const resolved = [];
+
+    list.forEach(it => {
+      if (!it || typeof it !== 'object') return;
+      let imgUrl = String(it.image || it.imageUrl || '').trim();
+      const itemId = String(it.id || it.productId || '').trim();
+      const itemName = String(it.name || it.title || '').trim();
+
+      if (!imgUrl && productsCatalog.length > 0) {
+        const match = productsCatalog.find(p =>
+          (itemId && String(p.id) === itemId) ||
+          (it.slug && p.slug && String(p.slug) === String(it.slug)) ||
+          (itemName && p.name && String(p.name).trim().toLowerCase() === itemName.toLowerCase())
+        );
+        if (match) {
+          imgUrl = String(match.image || (Array.isArray(match.images) && match.images[0]) || '').trim();
+        }
+      }
+
+      if (!imgUrl) return;
+      // Normaliza caminhos relativos vindos do checkout (/assets/... vs ../assets/...) para exibir e enviar no admin
+      let displayUrl = imgUrl;
+      if (displayUrl.startsWith('assets/')) {
+        displayUrl = '../' + displayUrl;
+      }
+      if (seenUrls.has(displayUrl)) return;
+      seenUrls.add(displayUrl);
+
+      const details = [];
+      if (it.size) details.push(`Tam: ${it.size}`);
+      if (it.color) details.push(`Cor: ${it.color}`);
+      const caption = `${it.qty || 1}x ${itemName || 'Peça NT Eleganz'}${details.length ? ' (' + details.join(' | ') + ')' : ''}`;
+
+      resolved.push({
+        url: displayUrl,
+        name: itemName || 'produto',
+        caption
+      });
+    });
+
+    return resolved;
+  }
+
+  window.syncWhatsAppApiStatusUI = syncWhatsAppApiStatusUI;
+  function syncWhatsAppApiStatusUI() {
+    const st = window.__nteWppApiStatus || {};
+    const connected = !!st.connected;
+
+    const pill = document.getElementById('meio-wpp-status-pill');
+    const pillText = document.getElementById('meio-wpp-status-text');
+    if (pill && pillText) {
+      pill.classList.remove('is-connected', 'is-disconnected', 'is-loading');
+      pill.classList.add(connected ? 'is-connected' : 'is-disconnected');
+      if (connected) {
+        const phoneLabel = st.phone ? ` (${formatPhoneBR(st.phone) || st.phone})` : '';
+        pillText.textContent = `WhatsApp API Conectado${phoneLabel}`;
+      } else {
+        pillText.textContent = 'WhatsApp API Desconectado (Conectar)';
+      }
+    }
+
+    document.querySelectorAll('.wpp-api-quick-btn').forEach(btn => {
+      if (btn.dataset.sending === '1') return;
+      btn.classList.remove('is-connected', 'is-disconnected');
+      btn.classList.add(connected ? 'is-connected' : 'is-disconnected');
+      const labelSpan = btn.querySelector('span');
+      if (labelSpan) {
+        const hasImgs = btn.dataset.hasImages === '1';
+        labelSpan.textContent = connected ? (hasImgs ? 'Enviar API c/ Foto' : 'Enviar via API') : 'API Desconectada';
+      }
+      btn.title = connected
+        ? 'Enviar mensagem e fotos com 1 clique via Evolution API'
+        : 'WhatsApp API desconectado — clique para conectar QR Code';
+    });
+
+    const modalApiBtn = document.getElementById('whatsapp-api-send-btn');
+    const modalApiLabel = document.getElementById('whatsapp-api-send-btn-label');
+    if (modalApiBtn) {
+      modalApiBtn.classList.remove('is-connected', 'is-disconnected');
+      modalApiBtn.classList.add(connected ? 'is-connected' : 'is-disconnected');
+      if (modalApiLabel && modalApiBtn.dataset.sending !== '1') {
+        modalApiLabel.textContent = connected ? 'Enviar via API' : 'API Desconectada (Conectar)';
+      }
+    }
+  }
+
+  window.loadWhatsAppApiStatus = async function () {
+    try {
+      const headers = await adminApiHeaders();
+      const res = await fetch('/api/whatsapp_evolution.php?action=status', { cache: 'no-store', headers });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data && typeof data.connected === 'boolean') {
+        window.__nteWppApiStatus = {
+          connected: !!data.connected,
+          state: data.state || (data.connected ? 'open' : 'close'),
+          phone: data.phone || null,
+          profileName: data.profileName || null,
+          loaded: true
+        };
+      } else {
+        window.__nteWppApiStatus = { connected: false, state: 'error', phone: null, profileName: null, loaded: true };
+      }
+    } catch (_) {
+      window.__nteWppApiStatus = { connected: false, state: 'error', phone: null, profileName: null, loaded: true };
+    }
+    syncWhatsAppApiStatusUI();
+    return window.__nteWppApiStatus;
+  };
+
+  async function dispatchWhatsAppViaApi({ phone, message, images, checkoutId }) {
+    const clean = cleanPhoneDigitsBR(phone);
+    if (clean.length < 10) {
+      throw new Error('Informe um número de WhatsApp válido com DDD.');
+    }
+    const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
+    const res = await fetch('/api/whatsapp_evolution.php?action=send', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        phone: clean,
+        message: message || '',
+        images: Array.isArray(images) ? images : [],
+        checkoutId: checkoutId || ''
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (data && data.disconnected) {
+        window.__nteWppApiStatus.connected = false;
+        window.__nteWppApiStatus.state = data.state || 'close';
+        syncWhatsAppApiStatusUI();
+      }
+      const err = new Error(data?.error || 'Falha ao enviar mensagem pela Evolution API');
+      err.disconnected = !!data?.disconnected;
+      throw err;
+    }
+    return data;
+  }
+
+  window.sendMeioCaminhoApiQuick = async function (checkoutId, btnEl) {
+    if (!window.__nteWppApiStatus.loaded) {
+      await loadWhatsAppApiStatus();
+    }
+    if (!window.__nteWppApiStatus.connected) {
+      showToast('info', 'WhatsApp API desconectado', 'Leia o QR Code para habilitar o envio com 1 clique.');
+      openWhatsAppQrModal();
+      return;
+    }
+
+    const list = window.allMeioCaminho || allMeioCaminho || [];
+    const c = list.find(x => String(x.id) === String(checkoutId));
+    if (!c) {
+      showToast('error', 'Registro não encontrado', 'Atualize a lista de Meio Caminho.');
+      return;
+    }
+
+    const cartItems = parseMeioCaminhoCartItems(c);
+    const images = resolveWhatsAppProductImages(cartItems);
+    const message = buildMeioCaminhoGreeting(c, cartItems);
+
+    const prevHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+      btnEl.dataset.sending = '1';
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span>Enviando...</span>';
+    }
+
+    try {
+      const result = await dispatchWhatsAppViaApi({
+        phone: c.phone,
+        message,
+        images,
+        checkoutId: c.id
+      });
+      if (c.status !== 'recuperado' && !c.recovered) {
+        c.status = 'contatado';
+      }
+      try { localStorage.setItem('nte_meio_caminho_cache', JSON.stringify(allMeioCaminho)); } catch (_) {}
+      renderMeioCaminhoTable();
+      const mediaNote = result.sentMediaCount > 0 ? ` com ${result.sentMediaCount} foto(s)` : '';
+      showToast('check', 'Mensagem enviada via API!', `Enviado${mediaNote} para ${c.name || formatPhoneBR(c.phone)}.`);
+    } catch (err) {
+      if (err.disconnected) {
+        showToast('error', 'WhatsApp desconectado', err.message);
+        openWhatsAppQrModal();
+      } else {
+        showToast('error', 'Erro ao enviar via API', err.message);
+      }
+    } finally {
+      if (btnEl && btnEl.isConnected) {
+        delete btnEl.dataset.sending;
+        btnEl.disabled = false;
+        btnEl.innerHTML = prevHtml;
+        syncWhatsAppApiStatusUI();
+      }
+    }
+  };
+
+  window.openWhatsAppQrModal = async function () {
+    const modal = document.getElementById('whatsapp-qr-modal');
+    const body = document.getElementById('whatsapp-qr-body');
+    const refreshBtn = document.getElementById('whatsapp-qr-refresh-btn');
+    if (!modal || !body) return;
+
+    modal.classList.add('open', 'active');
+    body.innerHTML = '<div style="padding:24px 0; font-size:13px; color:var(--text-muted);">Consultando Evolution API na VPS...</div>';
+
+    const status = await loadWhatsAppApiStatus();
+    if (status.connected) {
+      if (refreshBtn) refreshBtn.style.display = 'none';
+      const phoneLabel = status.phone ? formatPhoneWhatsAppPreview(status.phone) : 'Número conectado';
+      body.innerHTML = `
+        <div style="display:flex; flex-direction:column; align-items:center; gap:14px; padding:10px 0;">
+          <div style="width:56px; height:56px; border-radius:50%; background:rgba(22,163,74,0.12); color:#16a34a; display:flex; align-items:center; justify-content:center;">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+          <div>
+            <div style="font-size:16px; font-weight:700; color:#15803d;">WhatsApp API Conectado</div>
+            <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">${escHtml(status.profileName || 'NT Eleganz')} — ${escHtml(phoneLabel)}</div>
+          </div>
+          <p style="font-size:12px; color:var(--text-muted); margin:0; max-width:340px;">
+            Os botões no Meio Caminho estão verdes e enviam mensagem com fotos direto em 1 clique.
+          </p>
+          <button type="button" class="btn btn-danger btn-sm" onclick="logoutWhatsAppApi()">Desconectar Número</button>
+        </div>
+      `;
+      return;
+    }
+
+    if (refreshBtn) refreshBtn.style.display = '';
+    await refreshWhatsAppQrCode();
+
+    if (wppQrPollTimer) clearInterval(wppQrPollTimer);
+    wppQrPollTimer = setInterval(async () => {
+      const m = document.getElementById('whatsapp-qr-modal');
+      if (!m || !m.classList.contains('open')) {
+        clearInterval(wppQrPollTimer);
+        wppQrPollTimer = null;
+        return;
+      }
+      const st = await loadWhatsAppApiStatus();
+      if (st.connected) {
+        clearInterval(wppQrPollTimer);
+        wppQrPollTimer = null;
+        closeWhatsAppQrModal();
+        renderMeioCaminhoTable();
+        showToast('check', 'WhatsApp API Conectado!', 'Agora você pode enviar com fotos direto em 1 clique.');
+      }
+    }, 3000);
+  };
+
+  window.refreshWhatsAppQrCode = async function () {
+    const body = document.getElementById('whatsapp-qr-body');
+    if (!body) return;
+    body.innerHTML = '<div style="padding:24px 0; font-size:13px; color:var(--text-muted);">Gerando QR Code na Evolution API...</div>';
+    try {
+      const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/whatsapp_evolution.php?action=connect', {
+        method: 'POST',
+        headers,
+        body: '{}'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.connected) {
+        await loadWhatsAppApiStatus();
+        openWhatsAppQrModal();
+        return;
+      }
+      if (!res.ok || !data.qrBase64) {
+        throw new Error(data.error || 'QR Code ainda não disponível. Tente atualizar em alguns segundos.');
+      }
+      const src = data.qrBase64.startsWith('data:image') ? data.qrBase64 : `data:image/png;base64,${data.qrBase64}`;
+      body.innerHTML = `
+        <div style="display:flex; flex-direction:column; align-items:center; gap:12px;">
+          <div style="background:#ffffff; padding:12px; border-radius:14px; border:1px solid var(--border); box-shadow:0 4px 16px rgba(0,0,0,0.08);">
+            <img src="${src}" alt="QR Code WhatsApp Evolution API" style="width:230px; height:230px; display:block;" />
+          </div>
+          ${data.pairingCode ? `<div style="font-size:12px; color:var(--text-primary);">Código de pareamento: <strong style="font-family:monospace; letter-spacing:0.1em;">${escHtml(data.pairingCode)}</strong></div>` : ''}
+          <div style="font-size:12px; color:var(--text-secondary); line-height:1.5; max-width:360px;">
+            Abra o WhatsApp no celular da loja, toque em <strong>Aparelhos conectados &gt; Conectar aparelho</strong> e aponte a câmera para o QR Code acima.
+          </div>
+          <div style="font-size:11px; color:var(--text-muted);">Aguardando leitura automaticamente...</div>
+        </div>
+      `;
+    } catch (err) {
+      body.innerHTML = `<div style="padding:18px; color:#dc2626; font-size:13px;">${escHtml(err.message)}</div>`;
+    }
+  };
+
+  window.logoutWhatsAppApi = async function () {
+    try {
+      const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
+      await fetch('/api/whatsapp_evolution.php?action=logout', { method: 'POST', headers, body: '{}' });
+      await loadWhatsAppApiStatus();
+      renderMeioCaminhoTable();
+      showToast('info', 'WhatsApp desconectado', 'Você pode conectar outro número quando quiser.');
+      openWhatsAppQrModal();
+    } catch (err) {
+      showToast('error', 'Erro ao desconectar', err.message);
+    }
+  };
+
+  window.closeWhatsAppQrModal = function () {
+    if (wppQrPollTimer) {
+      clearInterval(wppQrPollTimer);
+      wppQrPollTimer = null;
+    }
+    const modal = document.getElementById('whatsapp-qr-modal');
+    if (modal) {
+      modal.classList.remove('open', 'active');
+    }
+  };
+
+  // ── WhatsApp Modal (Modelos, Prévia Estilo WhatsApp e Envio API) ──
   window.__activeWhatsAppTarget = null;
 
   window.openWhatsAppModalForOrder = function (orderId) {
@@ -5003,6 +5362,99 @@
     }
   };
 
+  window.openWhatsAppModalForMeioCaminho = function (checkoutId) {
+    const list = window.allMeioCaminho || allMeioCaminho || [];
+    const c = list.find(item => String(item.id) === String(checkoutId));
+    if (!c) {
+      showToast('error', 'Registro não encontrado', 'Atualize a tabela do Meio Caminho.');
+      return;
+    }
+    const cartItems = parseMeioCaminhoCartItems(c);
+    const isRecovered = (c.status === 'recuperado' || c.recovered || c.finalizado);
+    const isPendingPayment = (c.status === 'pagamento_pendente' || (c.orderCode && !isRecovered));
+
+    openWhatsAppModal({
+      mode: 'meio_caminho',
+      checkoutId: c.id,
+      client: c.name || 'Cliente',
+      phone: c.phone || '',
+      email: c.email || '',
+      orderCode: c.orderCode || '',
+      items: cartItems,
+      status: c.status || '',
+      value: c.total || '',
+      isPendingPayment,
+      defaultMessage: buildMeioCaminhoGreeting(c, cartItems)
+    });
+  };
+
+  window.updateWhatsAppPreview = function () {
+    const phoneInput = document.getElementById('whatsapp-target-phone')?.value || '';
+    const messageInput = document.getElementById('whatsapp-custom-message')?.value || '';
+    const phonePreviewEl = document.getElementById('whatsapp-preview-phone-label');
+    const bubblesEl = document.getElementById('whatsapp-preview-bubbles');
+    if (!bubblesEl) return;
+
+    if (phonePreviewEl) {
+      phonePreviewEl.textContent = formatPhoneWhatsAppPreview(phoneInput || window.__activeWhatsAppTarget?.phone || '');
+    }
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const timeStr = `${hh}:${mm}`;
+    const doubleCheckSvg = `<svg width="14" height="10" viewBox="0 0 18 11" fill="none"><path d="M1 5.8L4.5 9.3L12 1.8" stroke="#53bdeb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.2 9.3L13.7 1.8" stroke="#53bdeb" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+    const selectedImages = getSelectedWhatsAppModalImages();
+    const safeMsgHtml = escHtml(messageInput || 'Digite sua mensagem para visualizar aqui...');
+
+    if (selectedImages.length === 0) {
+      bubblesEl.innerHTML = `
+        <div class="wpp-phone-bubble-out">
+          <div class="wpp-phone-bubble-text">${safeMsgHtml}</div>
+          <div class="wpp-phone-bubble-meta"><span>${timeStr}</span>${doubleCheckSvg}</div>
+        </div>
+      `;
+      return;
+    }
+
+    bubblesEl.innerHTML = selectedImages.map((img, idx) => {
+      const cap = idx === 0 ? safeMsgHtml : escHtml(img.caption || img.name || '');
+      return `
+        <div class="wpp-phone-bubble-out">
+          <img src="${escHtml(img.url)}" alt="${escHtml(img.name || 'Produto')}" class="wpp-phone-bubble-img" onerror="this.style.display='none'" />
+          ${cap ? `<div class="wpp-phone-bubble-text">${cap}</div>` : ''}
+          <div class="wpp-phone-bubble-meta"><span>${timeStr}</span>${doubleCheckSvg}</div>
+        </div>
+      `;
+    }).join('');
+  };
+
+  function getSelectedWhatsAppModalImages() {
+    const target = window.__activeWhatsAppTarget;
+    if (!target || !Array.isArray(target.mediaImages)) return [];
+    const checkboxes = document.querySelectorAll('#whatsapp-media-selector input[type="checkbox"]');
+    if (!checkboxes.length) return target.mediaImages;
+    const selected = [];
+    checkboxes.forEach(cb => {
+      if (cb.checked) {
+        const idx = parseInt(cb.value, 10);
+        if (!Number.isNaN(idx) && target.mediaImages[idx]) {
+          selected.push(target.mediaImages[idx]);
+        }
+      }
+    });
+    return selected;
+  }
+
+  window.toggleWhatsAppMediaChip = function (checkboxEl) {
+    const chip = checkboxEl?.closest('.wpp-product-media-chip');
+    if (chip) {
+      chip.classList.toggle('is-selected', !!checkboxEl.checked);
+    }
+    updateWhatsAppPreview();
+  };
+
   window.openWhatsAppModal = function (options = {}) {
     const modal = document.getElementById('whatsapp-modal');
     const title = document.getElementById('whatsapp-modal-title');
@@ -5018,10 +5470,12 @@
     const items = options.items || [];
     const status = options.status || '';
     const value = options.value || '';
+    const isMeioCaminho = options.mode === 'meio_caminho';
+    const mediaImages = resolveWhatsAppProductImages(Array.isArray(items) ? items : []);
 
     let itemsText = '';
     if (Array.isArray(items) && items.length > 0) {
-      itemsText = items.map(it => `${it.qty || 1}x ${it.brand ? escHtml(it.brand) + ' — ' : ''}${escHtml(it.name || 'peça')}${it.size ? ' (Tam: ' + escHtml(it.size) + ')' : ''}${it.color ? ' (' + escHtml(it.color) + ')' : ''}`).join(', ');
+      itemsText = items.map(it => `${it.qty || 1}x ${it.brand ? it.brand + ' — ' : ''}${it.name || it.title || 'peça'}${it.size ? ' (Tam: ' + it.size + ')' : ''}${it.color ? ' (' + it.color + ')' : ''}`).join(', ');
     } else if (typeof items === 'string' && items) {
       itemsText = items;
     } else {
@@ -5031,92 +5485,167 @@
     const orderRef = orderCode ? ` ${orderCode}` : '';
     const valText = value ? `\nValor total: ${value}` : '';
 
-    const templates = {
+    const templates = isMeioCaminho ? {
+      prospeccao: options.defaultMessage || `Olá ${clientFirstName}! Tudo bem? Vi que você começou seu pedido de ${itemsText} na NT Eleganz mas parou antes de concluir. Estou enviando a foto da peça para facilitar. Posso te ajudar com alguma dúvida sobre o tamanho, frete ou formas de pagamento?`,
+      pix_pendente: `Olá ${clientFirstName}! Tudo bem? Vi que seu pedido${orderRef} na NT Eleganz${value ? ' no valor de ' + value : ''} foi gerado e está aguardando a confirmação do pagamento. Posso te enviar uma nova chave Pix Copia e Cola ou ajudar na aprovação imediata?`,
+      urgencia: `Olá ${clientFirstName}! Tudo bem? Passando para avisar que ainda temos a peça ${itemsText} separada no seu carrinho, mas nosso estoque gira bem rápido. Quer que eu te ajude a finalizar agora mesmo?`,
+      atendimento: `Olá ${clientFirstName}! Tudo bem? Aqui é da equipe NT Eleganz. Vi seu interesse em ${itemsText} e estou por aqui para tirar qualquer dúvida de medidas, envio ou pagamento.`,
+      personalizada: `Olá ${clientFirstName}!\n\n`
+    } : {
       confirmacao: `Olá, ${clientFirstName}! Tudo bem?\n\nAqui é da equipe NT Eleganz. Confirmamos com sucesso o recebimento do seu pedido${orderRef} em nosso sistema:\n${itemsText}${valText}\n\nJá estamos cuidando da preparação das suas peças com todo o padrão de excelência e exclusividade da nossa marca. Caso tenha alguma preferência ou dúvida sobre o envio, estamos à sua total disposição por aqui!`,
-      
       followup: `Olá, ${clientFirstName}! Tudo bem?\n\nAqui é da equipe NT Eleganz. Notamos que você iniciou o pedido${orderRef} em nosso site com as peças:\n${itemsText}.\n\nComo trabalhamos com coleções exclusivas e tiragem limitada, separamos o seu pedido com prioridade especial.\n\nGostaria de tirar alguma dúvida sobre tamanho, caimento, prazo de envio ou formas de pagamento para concluirmos seu pedido? Estamos à sua total disposição!`,
-      
       envio: `Olá, ${clientFirstName}! Tudo bem?\n\nTemos ótimas notícias sobre o seu pedido${orderRef} na NT Eleganz: suas peças já foram preparadas com todo cuidado e já estão em fase de despacho e entrega!\n\nLogo você receberá seu pacote no conforto da sua casa. Qualquer dúvida ou se precisar do código de rastreamento detalhado, estamos aqui para te ajudar.`,
-      
       posvenda: `Olá, ${clientFirstName}! Tudo bem?\n\nVimos que seu pedido${orderRef} na NT Eleganz foi entregue com sucesso! Esperamos que as peças tenham atendido plenamente suas expectativas em sofisticação, conforto e caimento.\n\nComo foi sua experiência com a nossa loja? Adoraríamos ouvir seu feedback. Conte sempre conosco para suas próximas escolhas!`,
-      
       atendimento: `Olá, ${clientFirstName}! Tudo bem?\n\nAqui é da equipe de atendimento da NT Eleganz. Em que podemos te ajudar hoje a respeito das suas compras ou dúvidas em nossa loja? Estamos à sua total disposição!`,
-      
       personalizada: `Olá, ${clientFirstName}!\n\n`
     };
 
-    window.__activeWhatsAppTarget = { client, phone: cleanPhone, orderCode, templates };
+    window.__activeWhatsAppTarget = {
+      client,
+      phone: cleanPhone,
+      orderCode,
+      checkoutId: options.checkoutId || '',
+      templates,
+      mediaImages
+    };
 
-    let defaultKey = 'confirmacao';
-    if (status === 'enviado') defaultKey = 'envio';
-    else if (status === 'entregue') defaultKey = 'posvenda';
-    else if (options.isFollowUp || (!status && orderCode)) defaultKey = 'followup';
+    let defaultKey = isMeioCaminho ? (options.isPendingPayment ? 'pix_pendente' : 'prospeccao') : 'confirmacao';
+    if (!isMeioCaminho) {
+      if (status === 'enviado') defaultKey = 'envio';
+      else if (status === 'entregue') defaultKey = 'posvenda';
+      else if (options.isFollowUp || (!status && orderCode)) defaultKey = 'followup';
+    }
 
     title.innerHTML = `Mensagem WhatsApp: <span style="color:var(--text-primary); font-weight:700;">${escHtml(client)}</span>`;
     if (subtitle) {
-      subtitle.textContent = orderCode ? `Pedido ${orderCode} — Selecione um modelo ou edite antes de enviar` : 'Selecione um modelo de mensagem ou edite antes de enviar';
+      subtitle.textContent = isMeioCaminho
+        ? `Recuperação de Meio Caminho${orderCode ? ' (' + orderCode + ')' : ''} — Edite, confira a prévia e envie com 1 clique via API`
+        : (orderCode ? `Pedido ${orderCode} — Selecione um modelo ou edite antes de enviar` : 'Selecione um modelo de mensagem ou edite antes de enviar');
     }
 
+    const templateButtonsHtml = isMeioCaminho ? `
+      <button type="button" class="btn btn-sm ${defaultKey === 'prospeccao' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('prospeccao', this)">Prospecção c/ Fotos</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'pix_pendente' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('pix_pendente', this)">Pix / Pgto Pendente</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'urgencia' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('urgencia', this)">Reserva / Estoque</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'atendimento' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('atendimento', this)">Atendimento Direto</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'personalizada' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('personalizada', this)">Personalizada</button>
+    ` : `
+      <button type="button" class="btn btn-sm ${defaultKey === 'confirmacao' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('confirmacao', this)">Confirmação de Pedido</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'followup' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('followup', this)">Follow-up de Venda</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'envio' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('envio', this)">Atualização de Envio</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'posvenda' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('posvenda', this)">Pós-Venda / Conclusão</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'atendimento' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('atendimento', this)">Atendimento Geral</button>
+      <button type="button" class="btn btn-sm ${defaultKey === 'personalizada' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('personalizada', this)">Personalizada</button>
+    `;
+
+    const mediaSelectorHtml = mediaImages.length > 0 ? `
+      <div style="margin-bottom:14px;">
+        <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:8px;">Fotos dos Produtos para Enviar Junto (Evolution API):</label>
+        <div class="wpp-product-media-list" id="whatsapp-media-selector">
+          ${mediaImages.map((img, idx) => `
+            <label class="wpp-product-media-chip is-selected">
+              <input type="checkbox" value="${idx}" checked onchange="toggleWhatsAppMediaChip(this)">
+              <img src="${escHtml(img.url)}" alt="${escHtml(img.name)}" onerror="this.style.display='none'">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:175px;">${escHtml(img.caption || img.name)}</span>
+            </label>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
     body.innerHTML = `
-      <div style="background:var(--bg-hover, #f8f8f8); border:1px solid var(--border); border-radius:12px; padding:14px 16px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <div style="width:36px; height:36px; border-radius:50%; background:rgba(37,211,102,0.12); color:#168a3f; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
+      <div class="wpp-modal-grid">
+        <div class="wpp-editor-col">
+          <div style="background:var(--bg-hover, #f8f8f8); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div style="width:34px; height:34px; border-radius:50%; background:rgba(37,211,102,0.12); color:#168a3f; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
+              </div>
+              <div>
+                <div style="font-weight:600; font-size:13.5px; color:var(--text-primary);">${escHtml(client)}</div>
+                <div style="font-size:11.5px; color:var(--text-secondary); margin-top:2px;">
+                  ${orderCode ? `<span class="badge badge-gold" style="font-family:monospace; margin-right:6px; font-size:10.5px;">${escHtml(orderCode)}</span>` : ''}
+                  <span>${escHtml(formatPhoneBR(phone) || 'Telefone não informado')}</span>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <label style="font-size:10.5px; font-weight:600; color:var(--text-muted); text-transform:uppercase;">WhatsApp:</label>
+              <input type="text" id="whatsapp-target-phone" value="${escHtml(cleanPhone)}" placeholder="Ex: 31999999999" class="form-control" style="width:142px; padding:6px 10px; font-size:12px; font-family:monospace;" oninput="updateWhatsAppPreview()">
+            </div>
           </div>
+
+          <div style="margin-bottom:12px;">
+            <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:7px;">Modelos Prontos de Mensagem:</label>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="whatsapp-template-pills">
+              ${templateButtonsHtml}
+            </div>
+          </div>
+
+          ${mediaSelectorHtml}
+
           <div>
-            <div style="font-weight:600; font-size:14px; color:var(--text-primary);">${escHtml(client)}</div>
-            <div style="font-size:12px; color:var(--text-secondary); margin-top:2px;">
-              ${orderCode ? `<span class="badge badge-gold" style="font-family:monospace; margin-right:6px; font-size:11px;">${escHtml(orderCode)}</span>` : ''}
-              <span>${escHtml(formatPhoneBR(phone) || 'Telefone não informado')}</span>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <label style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Mensagem (Edite livremente se desejar):</label>
+              <span style="font-size:11px; color:var(--text-muted);" id="whatsapp-char-count">0 caracteres</span>
+            </div>
+            <textarea id="whatsapp-custom-message" class="form-control" style="min-height:150px; font-size:13px; line-height:1.5; padding:12px; resize:vertical; background:var(--bg-input); color:var(--text-primary); border:1px solid var(--border);" oninput="updateWhatsAppCharCount(); updateWhatsAppPreview();">${escHtml(templates[defaultKey] || '')}</textarea>
+          </div>
+        </div>
+
+        <div class="wpp-preview-col">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <label style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Prévia no WhatsApp do Cliente</label>
+            <span style="font-size:10.5px; color:var(--text-muted);">Atualização em tempo real</span>
+          </div>
+          <div class="wpp-phone-preview" id="whatsapp-phone-preview">
+            <div class="wpp-phone-topbar">
+              <div class="wpp-phone-topbar-left">
+                <div class="wpp-phone-back">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"/></svg>
+                  <span>425</span>
+                </div>
+                <div class="wpp-phone-avatar">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/></svg>
+                </div>
+                <div class="wpp-phone-contact">
+                  <div class="wpp-phone-number" id="whatsapp-preview-phone-label">${escHtml(formatPhoneWhatsAppPreview(cleanPhone))}</div>
+                  <div class="wpp-phone-sub">Toque para adicionar aos contatos</div>
+                </div>
+              </div>
+              <div class="wpp-phone-topbar-icons">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              </div>
+            </div>
+
+            <div class="wpp-phone-chat-bg">
+              <div class="wpp-phone-watermark">NT ELEGANZ</div>
+              <div class="wpp-phone-date-pill">Hoje</div>
+              <div class="wpp-phone-e2e-banner">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:-1px; margin-right:3px;"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>
+                As mensagens e ligações são protegidas com a criptografia de ponta a ponta. Somente as pessoas que fazem parte da conversa podem ler, ouvir e compartilhar esse conteúdo. <strong>Saiba mais</strong>
+              </div>
+              <div class="wpp-phone-bubbles" id="whatsapp-preview-bubbles"></div>
+            </div>
+
+            <div class="wpp-phone-composer">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <div class="wpp-phone-input-fake">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+              </div>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
             </div>
           </div>
         </div>
-        <div style="display:flex; align-items:center; gap:8px;">
-          <label style="font-size:11px; font-weight:600; color:var(--text-muted); text-transform:uppercase;">WhatsApp:</label>
-          <input type="text" id="whatsapp-target-phone" value="${escHtml(cleanPhone)}" placeholder="Ex: 5511999999999" class="form-control" style="width:160px; padding:6px 10px; font-size:12px; font-family:monospace;">
-        </div>
-      </div>
-
-      <div style="margin-bottom:14px;">
-        <label style="display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted); margin-bottom:8px;">Modelos Prontos de Mensagem:</label>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;" id="whatsapp-template-pills">
-          <button type="button" class="btn btn-sm ${defaultKey === 'confirmacao' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('confirmacao', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="margin-right:4px;"><polyline points="20 6 9 17 4 12"/></svg>
-            Confirmação de Pedido
-          </button>
-          <button type="button" class="btn btn-sm ${defaultKey === 'followup' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('followup', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            Follow-up de Venda
-          </button>
-          <button type="button" class="btn btn-sm ${defaultKey === 'envio' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('envio', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-            Atualização de Envio
-          </button>
-          <button type="button" class="btn btn-sm ${defaultKey === 'posvenda' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('posvenda', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-            Pós-Venda / Conclusão
-          </button>
-          <button type="button" class="btn btn-sm ${defaultKey === 'atendimento' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('atendimento', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            Atendimento Geral
-          </button>
-          <button type="button" class="btn btn-sm ${defaultKey === 'personalizada' ? 'btn-primary' : 'btn-outline'}" onclick="selectWhatsAppTemplate('personalizada', this)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:4px;"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            Personalizada
-          </button>
-        </div>
-      </div>
-
-      <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <label style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--text-muted);">Mensagem (Edite livremente se desejar):</label>
-          <span style="font-size:11px; color:var(--text-muted);" id="whatsapp-char-count">0 caracteres</span>
-        </div>
-        <textarea id="whatsapp-custom-message" class="form-control" style="min-height:180px; font-size:13.5px; line-height:1.55; padding:14px; resize:vertical; background:var(--bg-input); color:var(--text-primary); border:1px solid var(--border);" oninput="updateWhatsAppCharCount()">${escHtml(templates[defaultKey] || '')}</textarea>
       </div>
     `;
 
     updateWhatsAppCharCount();
+    updateWhatsAppPreview();
+    syncWhatsAppApiStatusUI();
+    void loadWhatsAppApiStatus();
     modal.classList.add('open');
     modal.classList.add('active');
   };
@@ -5128,6 +5657,7 @@
     if (textarea) {
       textarea.value = txt;
       updateWhatsAppCharCount();
+      updateWhatsAppPreview();
     }
     const container = document.getElementById('whatsapp-template-pills');
     if (container) {
@@ -5180,8 +5710,82 @@
     const text = document.getElementById('whatsapp-custom-message')?.value || '';
     const encoded = encodeURIComponent(text);
     window.open(`https://wa.me/${countryPhone}?text=${encoded}`, '_blank');
+    if (window.__activeWhatsAppTarget?.checkoutId) {
+      markMeioCaminhoContacted(window.__activeWhatsAppTarget.checkoutId);
+    }
     closeWhatsAppModal();
     showToast('whatsapp', 'WhatsApp aberto!', 'Conversa iniciada com o cliente.');
+  };
+
+  window.sendWhatsAppViaApiFromModal = async function () {
+    if (!window.__nteWppApiStatus.loaded) {
+      await loadWhatsAppApiStatus();
+    }
+    if (!window.__nteWppApiStatus.connected) {
+      showToast('info', 'WhatsApp API desconectado', 'Leia o QR Code para habilitar o envio pela API.');
+      openWhatsAppQrModal();
+      return;
+    }
+
+    const rawPhone = document.getElementById('whatsapp-target-phone')?.value || '';
+    const digits = cleanPhoneDigitsBR(rawPhone);
+    if (digits.length < 10) {
+      showToast('error', 'Telefone inválido', 'Informe um número de WhatsApp válido com DDD.');
+      document.getElementById('whatsapp-target-phone')?.focus();
+      return;
+    }
+
+    const message = (document.getElementById('whatsapp-custom-message')?.value || '').trim();
+    const images = getSelectedWhatsAppModalImages();
+    if (!message && images.length === 0) {
+      showToast('error', 'Mensagem vazia', 'Digite uma mensagem ou selecione ao menos uma imagem.');
+      return;
+    }
+
+    const btn = document.getElementById('whatsapp-api-send-btn');
+    const label = document.getElementById('whatsapp-api-send-btn-label');
+    if (btn) {
+      btn.dataset.sending = '1';
+      btn.disabled = true;
+    }
+    if (label) label.textContent = 'Enviando...';
+
+    try {
+      const target = window.__activeWhatsAppTarget || {};
+      const result = await dispatchWhatsAppViaApi({
+        phone: digits,
+        message,
+        images,
+        checkoutId: target.checkoutId || ''
+      });
+
+      if (target.checkoutId) {
+        const list = window.allMeioCaminho || allMeioCaminho || [];
+        const mcItem = list.find(x => String(x.id) === String(target.checkoutId));
+        if (mcItem && mcItem.status !== 'recuperado' && !mcItem.recovered) {
+          mcItem.status = 'contatado';
+        }
+        try { localStorage.setItem('nte_meio_caminho_cache', JSON.stringify(allMeioCaminho)); } catch (_) {}
+        renderMeioCaminhoTable();
+      }
+
+      closeWhatsAppModal();
+      const mediaNote = result.sentMediaCount > 0 ? ` com ${result.sentMediaCount} foto(s)` : '';
+      showToast('check', 'Mensagem enviada via API!', `Enviada${mediaNote} para ${target.client || formatPhoneBR(digits)}.`);
+    } catch (err) {
+      if (err.disconnected) {
+        showToast('error', 'WhatsApp desconectado', err.message);
+        openWhatsAppQrModal();
+      } else {
+        showToast('error', 'Erro ao enviar via API', err.message);
+      }
+    } finally {
+      if (btn) {
+        delete btn.dataset.sending;
+        btn.disabled = false;
+      }
+      syncWhatsAppApiStatusUI();
+    }
   };
 
   // ══════════════════════════════════════════
