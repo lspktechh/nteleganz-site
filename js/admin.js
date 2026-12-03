@@ -9487,19 +9487,26 @@ NT Eleganz`;
 
     const pillsEl = document.getElementById('chk-builder-flow-pills');
     if (pillsEl) {
-      const flow = [];
-      let idx = 1;
+      const stepsList = [];
       if (current.steps.identificacao) {
-        flow.push(`<span class="chk-flow-pill">${idx++}. Identificação</span>`);
+        stepsList.push('Identificação');
       }
       if (current.steps.endereco || current.steps.frete) {
         const parts = [];
         if (current.steps.endereco) parts.push('Endereço');
         if (current.steps.frete) parts.push('Frete');
-        flow.push(`<span class="chk-flow-pill">${idx++}. ${parts.join(' + ')}</span>`);
+        stepsList.push(parts.join(' + '));
       }
-      const finalLabel = current.steps.resumo ? `${idx}. Pagamento + Resumo` : `${idx}. Pagamento Direto`;
-      flow.push(`<span class="chk-flow-pill is-payment">${finalLabel}</span>`);
+      if (current.steps.resumo || stepsList.length === 0) {
+        stepsList.push(current.steps.resumo ? 'Resumo do Pedido' : 'Finalizar Pedido');
+      }
+
+      const flow = stepsList.map((label, i) => {
+        const isLast = i === stepsList.length - 1;
+        const suffix = isLast && label !== 'Finalizar Pedido' ? ' (Finalizar)' : '';
+        const cls = isLast ? 'chk-flow-pill is-payment' : 'chk-flow-pill';
+        return `<span class="${cls}">${i + 1}. ${label}${suffix}</span>`;
+      });
       pillsEl.innerHTML = flow.join('<span class="chk-flow-arrow">&rarr;</span>');
     }
   }

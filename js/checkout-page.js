@@ -74,6 +74,10 @@
   function isStepEnabled(stepNum) {
     if (stepNum === 1) return Boolean(checkoutBuilderConfig.steps.identificacao);
     if (stepNum === 2) return Boolean(checkoutBuilderConfig.steps.endereco || checkoutBuilderConfig.steps.frete);
+    if (stepNum === 3) {
+      return Boolean(checkoutBuilderConfig.steps.resumo) ||
+        (!checkoutBuilderConfig.steps.identificacao && !checkoutBuilderConfig.steps.endereco && !checkoutBuilderConfig.steps.frete);
+    }
     return true;
   }
 
@@ -86,10 +90,15 @@
     return list.length ? list[0] : 3;
   }
 
+  function getLastEnabledStep() {
+    const list = getEnabledSteps();
+    return list.length ? list[list.length - 1] : 3;
+  }
+
   function getNextEnabledStep(fromStep) {
     const list = getEnabledSteps();
     const next = list.find((s) => s > fromStep);
-    return next || 3;
+    return next || getLastEnabledStep();
   }
 
   function getPrevEnabledStep(fromStep) {
@@ -164,11 +173,14 @@
 
     const step1On = isStepEnabled(1);
     const step2On = isStepEnabled(2);
+    const step3On = isStepEnabled(3);
+    const lastStep = getLastEnabledStep();
 
     if (step1Node) step1Node.style.display = step1On ? '' : 'none';
     if (step2Node) step2Node.style.display = step2On ? '' : 'none';
-    if (dividers[0]) dividers[0].style.display = (step1On && step2On) ? '' : 'none';
-    if (dividers[1]) dividers[1].style.display = (step2On || step1On) ? '' : 'none';
+    if (step3Node) step3Node.style.display = step3On ? '' : 'none';
+    if (dividers[0]) dividers[0].style.display = (step1On && (step2On || step3On)) ? '' : 'none';
+    if (dividers[1]) dividers[1].style.display = (step2On && step3On) ? '' : 'none';
 
     if (step2Node) {
       const lbl2 = step2Node.querySelector('.chk-step-label');
@@ -180,14 +192,14 @@
     }
     if (step3Node) {
       const lbl3 = step3Node.querySelector('.chk-step-label');
-      if (lbl3) lbl3.textContent = steps.resumo ? 'Resumo e Pagamento' : 'Pagamento';
+      if (lbl3) lbl3.textContent = steps.resumo ? 'Resumo do Pedido' : 'Finalizar Pedido';
     }
 
     let badgeIdx = 1;
     [
       { step: 1, node: step1Node, on: step1On },
       { step: 2, node: step2Node, on: step2On },
-      { step: 3, node: step3Node, on: true },
+      { step: 3, node: step3Node, on: step3On },
     ].forEach((entry) => {
       if (entry.node && entry.on) {
         const badge = entry.node.querySelector('.chk-step-badge');
@@ -195,12 +207,48 @@
       }
     });
 
-    // 6. Botões de Voltar adaptativos
+    // 6. Botões de Voltar, Avançar e posicionamento dinâmico do botão Finalizar Pedido
+    const btnStep1 = document.getElementById('chk-btn-step-1');
+    const btnStep1Footer = btnStep1 ? btnStep1.closest('.chk-card-footer') : null;
+    const btnStep2 = document.getElementById('chk-btn-step-2');
+    const stage2Footer = btnStep2 ? btnStep2.closest('.chk-card-footer-between') : null;
     const btnBack1 = document.getElementById('chk-btn-back-1');
-    if (btnBack1) btnBack1.style.display = step1On ? '' : 'none';
-
     const btnBack2 = document.getElementById('chk-btn-back-2');
+    const actionBlock = document.getElementById('chk-review-action-block');
+
+    if (btnBack1) btnBack1.style.display = step1On ? '' : 'none';
     if (btnBack2) btnBack2.style.display = (step1On || step2On) ? '' : 'none';
+
+    if (btnStep1Footer) btnStep1Footer.style.display = (lastStep === 1) ? 'none' : '';
+    if (btnStep1) btnStep1.style.display = (lastStep === 1) ? 'none' : '';
+
+    if (btnStep2) btnStep2.style.display = (lastStep === 2) ? 'none' : '';
+    if (stage2Footer) {
+      stage2Footer.style.display = (lastStep === 2 && !step1On) ? 'none' : '';
+    }
+
+    if (actionBlock) {
+      actionBlock.style.display = '';
+      if (lastStep === 1) {
+        const card1Body = document.querySelector('#card-identificacao .chk-card-body');
+        if (card1Body) {
+          actionBlock.style.marginTop = '20px';
+          card1Body.appendChild(actionBlock);
+        }
+      } else if (lastStep === 2) {
+        const stage2 = document.getElementById('stage-frete');
+        if (stage2) {
+          actionBlock.style.marginTop = '18px';
+          stage2.appendChild(actionBlock);
+        }
+      } else {
+        const stage3 = document.getElementById('stage-pagamento');
+        if (stage3) {
+          actionBlock.style.marginTop = '18px';
+          stage3.appendChild(actionBlock);
+        }
+      }
+    }
   }
 
   async function loadCheckoutBuilderConfig() {
