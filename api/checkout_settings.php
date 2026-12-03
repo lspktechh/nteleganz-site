@@ -76,9 +76,16 @@ if ($method === 'POST') {
             }
         }
     } else {
-        $days = [1, 2, 3, 4, 5, 6];
+        $days = isset($current['wppActiveDays']) && is_array($current['wppActiveDays'])
+            ? $current['wppActiveDays']
+            : [1, 2, 3, 4, 5, 6];
     }
     sort($days);
+
+    $builder = normalizeCheckoutBuilder(
+        $input['builder'] ?? null,
+        isset($current['builder']) && is_array($current['builder']) ? $current['builder'] : defaultCheckoutBuilder()
+    );
 
     $updated = [
         'mode' => $mode,
@@ -88,6 +95,7 @@ if ($method === 'POST') {
         'timezone' => 'America/Sao_Paulo',
         'wppButtonText' => trim((string)($input['wppButtonText'] ?? $current['wppButtonText'] ?? 'Finalizar pedido no WhatsApp')),
         'bankButtonText' => trim((string)($input['bankButtonText'] ?? $current['bankButtonText'] ?? 'Finalizar Pedido Seguro')),
+        'builder' => $builder,
         'routingVersion' => CHECKOUT_ROUTING_VERSION,
         'updatedAt' => date('c')
     ];

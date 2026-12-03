@@ -28,6 +28,63 @@ const CHECKOUT_MODES = ['schedule', 'always_wpp', 'always_bank', 'both'];
  */
 const CHECKOUT_ROUTING_VERSION = 2;
 
+function defaultCheckoutBuilder(): array {
+    return [
+        'steps' => [
+            'identificacao' => true,
+            'endereco' => true,
+            'frete' => true,
+            'resumo' => true,
+        ],
+        'fields' => [
+            'name' => true,
+            'email' => true,
+            'phone' => true,
+            'cpf' => true,
+            'cep' => true,
+            'street' => true,
+            'number' => true,
+            'complement' => true,
+            'neighborhood' => true,
+            'city' => true,
+            'state' => true,
+        ],
+    ];
+}
+
+function normalizeCheckoutBuilder($rawBuilder, array $fallback = []): array {
+    $defaults = defaultCheckoutBuilder();
+    $baseSteps = isset($fallback['steps']) && is_array($fallback['steps'])
+        ? array_merge($defaults['steps'], $fallback['steps'])
+        : $defaults['steps'];
+    $baseFields = isset($fallback['fields']) && is_array($fallback['fields'])
+        ? array_merge($defaults['fields'], $fallback['fields'])
+        : $defaults['fields'];
+
+    $steps = [];
+    foreach ($defaults['steps'] as $key => $defVal) {
+        if (is_array($rawBuilder) && isset($rawBuilder['steps']) && is_array($rawBuilder['steps']) && array_key_exists($key, $rawBuilder['steps'])) {
+            $steps[$key] = (bool)$rawBuilder['steps'][$key];
+        } else {
+            $steps[$key] = (bool)$baseSteps[$key];
+        }
+    }
+
+    $fields = [];
+    foreach ($defaults['fields'] as $key => $defVal) {
+        if (is_array($rawBuilder) && isset($rawBuilder['fields']) && is_array($rawBuilder['fields']) && array_key_exists($key, $rawBuilder['fields'])) {
+            $fields[$key] = (bool)$rawBuilder['fields'][$key];
+        } else {
+            $fields[$key] = (bool)$baseFields[$key];
+        }
+    }
+
+    return [
+        'steps' => $steps,
+        'fields' => $fields,
+    ];
+}
+
 function defaultCheckoutSettings(): array {
     return [
         'mode' => 'always_wpp',
@@ -37,6 +94,7 @@ function defaultCheckoutSettings(): array {
         'timezone' => 'America/Sao_Paulo',
         'wppButtonText' => 'Finalizar pedido no WhatsApp',
         'bankButtonText' => 'Finalizar Pedido Seguro',
+        'builder' => defaultCheckoutBuilder(),
         'routingVersion' => CHECKOUT_ROUTING_VERSION,
         'updatedAt' => date('c')
     ];
@@ -60,6 +118,7 @@ function readCheckoutSettings(): array {
     }
 
     $settings = array_merge(defaultCheckoutSettings(), $data);
+    $settings['builder'] = normalizeCheckoutBuilder($data['builder'] ?? null);
     if ((int)($data['routingVersion'] ?? 0) < CHECKOUT_ROUTING_VERSION) {
         $settings['mode'] = 'always_wpp';
         $settings['routingVersion'] = CHECKOUT_ROUTING_VERSION;

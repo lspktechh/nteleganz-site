@@ -11,7 +11,7 @@
   <link rel="icon" type="image/webp" href="../assets/images/logonz.webp?v=20260930" />
   <link rel="apple-touch-icon" href="../assets/images/logonz-400.webp" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="../css/admin.css?v=20261202-whatsapp-api-fit3" />
+  <link rel="stylesheet" href="../css/admin.css?v=20261203-checkout-builder1" />
 <script src="/js/image-compat.js" defer></script>
 <style>
 .admin-loader{position:fixed;inset:0;background:var(--bg-primary,#080808);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10000;opacity:1;transition:opacity .3s ease,visibility .3s ease;color:var(--text-primary,#f2efe9)}
@@ -98,6 +98,10 @@
       <div class="nav-item" data-panel="vip" onclick="showPanel('vip', this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         <span>Área VIP</span><b class="nav-notification" id="vip-nav-badge" hidden>0</b>
+      </div>
+      <div class="nav-item" data-panel="checkout" onclick="showPanel('checkout', this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>
+        <span>Checkout</span>
       </div>
 
       <div class="nav-section-label">Sistema</div>
@@ -1093,6 +1097,234 @@
             </div>
           </div>
 
+        </div>
+      </div>
+
+      <!-- ══════════════════════════════════════════
+           PANEL: CHECKOUT (ETAPAS E CAMPOS)
+      ══════════════════════════════════════════ -->
+      <div id="panel-checkout" class="admin-panel">
+        <div class="chk-builder-header">
+          <div>
+            <h2 style="font-size:18px;font-weight:700;margin:0 0 4px;">Construtor do Checkout</h2>
+            <p style="font-size:13px;color:var(--text-muted);margin:0;">Habilite ou desabilite etapas e campos individuais exibidos no checkout do site.</p>
+          </div>
+          <div class="chk-builder-actions">
+            <button type="button" class="btn btn-secondary" onclick="resetCheckoutBuilderDefaults()">Restaurar Padrão</button>
+            <button type="button" class="btn btn-primary" id="chk-builder-save-btn" onclick="saveCheckoutBuilderSettings()">Salvar Configurações do Checkout</button>
+          </div>
+        </div>
+
+        <div id="chk-builder-alert"></div>
+
+        <div class="chk-builder-flow-bar" id="chk-builder-flow-preview">
+          <span class="chk-flow-label">Fluxo ativo no site:</span>
+          <div class="chk-flow-pills" id="chk-builder-flow-pills"></div>
+        </div>
+
+        <div class="settings-grid chk-builder-grid">
+          <div class="settings-card" style="grid-column: 1 / -1;">
+            <div class="settings-card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              Etapas do Checkout
+            </div>
+            <div class="settings-card-desc">Defina quais etapas o cliente percorre antes de ir para a tela de pagamento da InfinitePay.</div>
+
+            <div class="chk-toggle-list">
+              <label class="chk-toggle-row" for="chk-step-identificacao">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Etapa 1: Identificação</span>
+                  <span class="chk-toggle-sub">Coleta nome completo, e-mail, WhatsApp e CPF do cliente.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-step-identificacao" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-step-endereco">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Etapa 2A: Endereço de Entrega</span>
+                  <span class="chk-toggle-sub">Formulário de CEP, rua, número, complemento, bairro, cidade e estado.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-step-endereco" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-step-frete">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Etapa 2B: Frete / Modalidade de Envio</span>
+                  <span class="chk-toggle-sub">Seleção da transportadora e prazo de entrega (se desativada, o frete fica grátis/padrão).</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-step-frete" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-step-resumo">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Etapa 3: Resumo e Revisão do Pedido</span>
+                  <span class="chk-toggle-sub">Exibe o cartão de revisão com produtos, dados informados e detalhamento antes de pagar.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-step-resumo" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <div class="chk-toggle-row chk-toggle-locked">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Etapa Final: Pagamento (InfinitePay)</span>
+                  <span class="chk-toggle-sub">Sempre ativa para gerar o link de pagamento seguro e registrar o pedido no painel.</span>
+                </div>
+                <span class="chk-locked-badge">Obrigatória</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-card" id="chk-builder-card-identificacao">
+            <div class="settings-card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              Campos de Identificação
+            </div>
+            <div class="settings-card-desc" id="chk-builder-ident-desc">Escolha quais campos serão solicitados e validados na etapa de Identificação.</div>
+
+            <div class="chk-toggle-list">
+              <label class="chk-toggle-row" for="chk-field-name">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Nome completo</span>
+                  <span class="chk-toggle-sub">Usado no pedido, e-mail e cadastro da InfinitePay.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-name" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-email">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">E-mail</span>
+                  <span class="chk-toggle-sub">Usado para envio da confirmação de pedido.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-email" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-phone">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">WhatsApp / Celular</span>
+                  <span class="chk-toggle-sub">Contato para atendimento e recuperação de carrinho.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-phone" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-cpf">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">CPF</span>
+                  <span class="chk-toggle-sub">Documento do comprador para validação e nota.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-cpf" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-card" id="chk-builder-card-endereco">
+            <div class="settings-card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              Campos de Endereço
+            </div>
+            <div class="settings-card-desc" id="chk-builder-addr-desc">Escolha quais campos do endereço serão exibidos e exigidos na etapa de Entrega.</div>
+
+            <div class="chk-toggle-list">
+              <label class="chk-toggle-row" for="chk-field-cep">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">CEP (com busca automática)</span>
+                  <span class="chk-toggle-sub">Permite preencher rua, bairro, cidade e UF automaticamente.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-cep" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-street">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Rua / Avenida</span>
+                  <span class="chk-toggle-sub">Logradouro completo de entrega.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-street" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-number">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Número</span>
+                  <span class="chk-toggle-sub">Número do imóvel de entrega.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-number" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-complement">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Complemento</span>
+                  <span class="chk-toggle-sub">Apartamento, bloco, casa ou referência (opcional).</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-complement" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-neighborhood">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Bairro</span>
+                  <span class="chk-toggle-sub">Bairro de entrega.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-neighborhood" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-city">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Cidade</span>
+                  <span class="chk-toggle-sub">Município de entrega.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-city" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+
+              <label class="chk-toggle-row" for="chk-field-state">
+                <div class="chk-toggle-info">
+                  <span class="chk-toggle-title">Estado (UF)</span>
+                  <span class="chk-toggle-sub">Sigla do estado de entrega.</span>
+                </div>
+                <span class="chk-switch">
+                  <input type="checkbox" id="chk-field-state" onchange="onCheckoutBuilderChange()" checked />
+                  <span class="chk-switch-slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2499,7 +2731,7 @@
 <!-- Scripts -->
 <script src="../js/auth.js?v=20261007c"></script>
 <script src="../js/db.js?v=20261116-instant-delete"></script>
-<script src="../js/admin.js?v=20261202-chave-checkout"></script>
+<script src="../js/admin.js?v=20261203-checkout-builder1"></script>
 <script>
   function toggleSidebar() {
     const sidebar = document.getElementById('sidebar');

@@ -130,7 +130,7 @@ function nte_inf_resolve_shipping_cents(array $shipping, float $subtotalFloat): 
 $rawInput = file_get_contents('php://input');
 $data = $rawInput ? json_decode($rawInput, true) : null;
 
-if (!is_array($data) || empty($data['items']) || !is_array($data['items']) || empty($data['customer']) || !is_array($data['customer'])) {
+if (!is_array($data) || empty($data['items']) || !is_array($data['items']) || !isset($data['customer']) || !is_array($data['customer'])) {
     http_response_code(400);
     echo json_encode(['error' => 'Dados incompletos. Forneça "items" e "customer".'], JSON_UNESCAPED_UNICODE);
     exit;

@@ -25,6 +25,197 @@
   let currentPaymentId = null;
   let currentOrderCode = null;
 
+  const DEFAULT_CHECKOUT_BUILDER = {
+    steps: {
+      identificacao: true,
+      endereco: true,
+      frete: true,
+      resumo: true,
+    },
+    fields: {
+      name: true,
+      email: true,
+      phone: true,
+      cpf: true,
+      cep: true,
+      street: true,
+      number: true,
+      complement: true,
+      neighborhood: true,
+      city: true,
+      state: true,
+    },
+  };
+
+  let checkoutBuilderConfig = {
+    steps: { ...DEFAULT_CHECKOUT_BUILDER.steps },
+    fields: { ...DEFAULT_CHECKOUT_BUILDER.fields },
+  };
+
+  function normalizeCheckoutBuilderConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rawSteps = src.steps && typeof src.steps === 'object' ? src.steps : {};
+    const rawFields = src.fields && typeof src.fields === 'object' ? src.fields : {};
+    const steps = {};
+    const fields = {};
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.steps).forEach((k) => {
+      steps[k] = Object.prototype.hasOwnProperty.call(rawSteps, k)
+        ? Boolean(rawSteps[k])
+        : DEFAULT_CHECKOUT_BUILDER.steps[k];
+    });
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.fields).forEach((k) => {
+      fields[k] = Object.prototype.hasOwnProperty.call(rawFields, k)
+        ? Boolean(rawFields[k])
+        : DEFAULT_CHECKOUT_BUILDER.fields[k];
+    });
+    return { steps, fields };
+  }
+
+  function isStepEnabled(stepNum) {
+    if (stepNum === 1) return Boolean(checkoutBuilderConfig.steps.identificacao);
+    if (stepNum === 2) return Boolean(checkoutBuilderConfig.steps.endereco || checkoutBuilderConfig.steps.frete);
+    return true;
+  }
+
+  function getEnabledSteps() {
+    return [1, 2, 3].filter(isStepEnabled);
+  }
+
+  function getFirstEnabledStep() {
+    const list = getEnabledSteps();
+    return list.length ? list[0] : 3;
+  }
+
+  function getNextEnabledStep(fromStep) {
+    const list = getEnabledSteps();
+    const next = list.find((s) => s > fromStep);
+    return next || 3;
+  }
+
+  function getPrevEnabledStep(fromStep) {
+    const list = getEnabledSteps();
+    const prev = [...list].reverse().find((s) => s < fromStep);
+    return prev || getFirstEnabledStep();
+  }
+
+  function toggleFieldVisibility(inputId, visible, defaultRequired) {
+    const inputEl = document.getElementById(inputId);
+    if (!inputEl) return;
+    if (visible) {
+      if (defaultRequired) inputEl.setAttribute('required', 'required');
+      else inputEl.removeAttribute('required');
+    } else {
+      inputEl.removeAttribute('required');
+    }
+    const groupEl = inputId === 'chk-cep'
+      ? inputEl.closest('.chk-cep-row')
+      : inputEl.closest('.chk-input-group');
+    if (groupEl) {
+      groupEl.style.display = visible ? '' : 'none';
+    }
+  }
+
+  function applyCheckoutBuilderConfig(rawBuilder) {
+    checkoutBuilderConfig = normalizeCheckoutBuilderConfig(rawBuilder);
+    const { steps, fields } = checkoutBuilderConfig;
+
+    // 1. Campos individuais da Etapa 1 (Identificação)
+    toggleFieldVisibility('chk-name', fields.name, true);
+    toggleFieldVisibility('chk-email', fields.email, true);
+    toggleFieldVisibility('chk-phone', fields.phone, true);
+    toggleFieldVisibility('chk-cpf', fields.cpf, true);
+
+    // 2. Campos individuais da Etapa 2 (Endereço)
+    toggleFieldVisibility('chk-cep', fields.cep, true);
+    if (!fields.cep) {
+      const cepSearchBox = document.getElementById('chk-cep-search-box');
+      if (cepSearchBox) cepSearchBox.style.display = 'none';
+    }
+    toggleFieldVisibility('chk-street', fields.street, true);
+    toggleFieldVisibility('chk-number', fields.number, true);
+    toggleFieldVisibility('chk-complement', fields.complement, false);
+    toggleFieldVisibility('chk-neighborhood', fields.neighborhood, true);
+    toggleFieldVisibility('chk-city', fields.city, true);
+    toggleFieldVisibility('chk-state', fields.state, true);
+
+    // 3. Subcards da Etapa 2 (Endereço e Frete)
+    const stageFreteGrid = document.querySelector('#stage-frete .chk-stage-grid-frete');
+    const cardEnd = document.getElementById('card-endereco');
+    const cardFrete = document.getElementById('card-frete');
+    if (cardEnd) cardEnd.style.display = steps.endereco ? 'block' : 'none';
+    if (cardFrete) cardFrete.style.display = steps.frete ? 'block' : 'none';
+    if (stageFreteGrid) {
+      stageFreteGrid.style.gridTemplateColumns = (steps.endereco && steps.frete) ? '' : '1fr';
+    }
+
+    if (!steps.frete && !selectedShipping) {
+      selectedShipping = { id: 'free_default', name: 'Frete Padrão', deadline: 'A combinar', price: 0 };
+    }
+
+    // 4. Etapa 3: Resumo & Revisão
+    const cardRev = document.getElementById('card-revisao');
+    if (cardRev) cardRev.style.display = steps.resumo ? 'block' : 'none';
+
+    // 5. Stepper superior: oculta passos desabilitados e renumera os visíveis
+    const step1Node = document.getElementById('step-node-1');
+    const step2Node = document.getElementById('step-node-2');
+    const step3Node = document.getElementById('step-node-3');
+    const dividers = document.querySelectorAll('.chk-steps-tracker .chk-step-divider');
+
+    const step1On = isStepEnabled(1);
+    const step2On = isStepEnabled(2);
+
+    if (step1Node) step1Node.style.display = step1On ? '' : 'none';
+    if (step2Node) step2Node.style.display = step2On ? '' : 'none';
+    if (dividers[0]) dividers[0].style.display = (step1On && step2On) ? '' : 'none';
+    if (dividers[1]) dividers[1].style.display = (step2On || step1On) ? '' : 'none';
+
+    if (step2Node) {
+      const lbl2 = step2Node.querySelector('.chk-step-label');
+      if (lbl2) {
+        if (steps.endereco && steps.frete) lbl2.textContent = 'Endereço e Frete';
+        else if (steps.endereco) lbl2.textContent = 'Endereço';
+        else lbl2.textContent = 'Frete';
+      }
+    }
+    if (step3Node) {
+      const lbl3 = step3Node.querySelector('.chk-step-label');
+      if (lbl3) lbl3.textContent = steps.resumo ? 'Resumo e Pagamento' : 'Pagamento';
+    }
+
+    let badgeIdx = 1;
+    [
+      { step: 1, node: step1Node, on: step1On },
+      { step: 2, node: step2Node, on: step2On },
+      { step: 3, node: step3Node, on: true },
+    ].forEach((entry) => {
+      if (entry.node && entry.on) {
+        const badge = entry.node.querySelector('.chk-step-badge');
+        if (badge) badge.textContent = String(badgeIdx++);
+      }
+    });
+
+    // 6. Botões de Voltar adaptativos
+    const btnBack1 = document.getElementById('chk-btn-back-1');
+    if (btnBack1) btnBack1.style.display = step1On ? '' : 'none';
+
+    const btnBack2 = document.getElementById('chk-btn-back-2');
+    if (btnBack2) btnBack2.style.display = (step1On || step2On) ? '' : 'none';
+  }
+
+  async function loadCheckoutBuilderConfig() {
+    try {
+      const res = await fetch('/api/checkout_settings.php?_=' + Date.now());
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      if (data && data.settings && data.settings.builder) {
+        applyCheckoutBuilderConfig(data.settings.builder);
+        return;
+      }
+    } catch (_) {}
+    applyCheckoutBuilderConfig(DEFAULT_CHECKOUT_BUILDER);
+  }
+
   // ── Utilitários Monetários ──
   function fmtMoney(val) {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val || 0);
@@ -951,27 +1142,29 @@
   let maxVisitedStep = 1;
 
   function validateStep1() {
+    if (!checkoutBuilderConfig.steps.identificacao) return true;
+    const f = checkoutBuilderConfig.fields;
     const name = getVal('chk-name');
     const email = getVal('chk-email');
     const phone = getVal('chk-phone').replace(/\D/g, '');
     const cpf = getVal('chk-cpf').replace(/\D/g, '');
 
-    if (name.length < 3) {
+    if (f.name && name.length < 3) {
       nteAlert('Por favor, informe seu Nome Completo.');
       document.getElementById('chk-name')?.focus();
       return false;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       nteAlert('Por favor, informe um endereço de E-mail válido.');
       document.getElementById('chk-email')?.focus();
       return false;
     }
-    if (phone.length < 10) {
+    if (f.phone && phone.length < 10) {
       nteAlert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
       document.getElementById('chk-phone')?.focus();
       return false;
     }
-    if (cpf.length !== 11) {
+    if (f.cpf && cpf.length !== 11) {
       nteAlert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do pedido.');
       document.getElementById('chk-cpf')?.focus();
       return false;
@@ -980,6 +1173,8 @@
   }
 
   function validateStep2() {
+    if (!checkoutBuilderConfig.steps.endereco) return true;
+    const f = checkoutBuilderConfig.fields;
     const cep = getVal('chk-cep').replace(/\D/g, '');
     const street = getVal('chk-street');
     const number = getVal('chk-number');
@@ -987,17 +1182,17 @@
     const city = getVal('chk-city');
     const state = getVal('chk-state');
 
-    if (cep.length !== 8) {
+    if (f.cep && cep.length !== 8) {
       nteAlert('Por favor, informe um CEP válido com 8 dígitos.');
       document.getElementById('chk-cep')?.focus();
       return false;
     }
-    if (!street || !number) {
-      nteAlert('Por favor, preencha a Rua/Logradouro e o Número para a entrega.');
-      document.getElementById('chk-number')?.focus();
+    if ((f.street && !street) || (f.number && !number)) {
+      nteAlert('Por favor, preencha os campos obrigatórios de endereço para a entrega.');
+      (f.street && !street ? document.getElementById('chk-street') : document.getElementById('chk-number'))?.focus();
       return false;
     }
-    if (!neighborhood || !city || !state) {
+    if ((f.neighborhood && !neighborhood) || (f.city && !city) || (f.state && !state)) {
       nteAlert('Por favor, confirme Bairro, Cidade e Estado para a entrega.');
       return false;
     }
@@ -1005,6 +1200,7 @@
   }
 
   function validateStep3() {
+    if (!checkoutBuilderConfig.steps.frete) return true;
     if (!selectedShipping) {
       nteAlert('Por favor, selecione uma modalidade de frete.');
       return false;
@@ -1138,13 +1334,16 @@
 
   function goToStep(targetStep, skipValidation = false) {
     if (targetStep < 1 || targetStep > 3) return;
+    if (!isStepEnabled(targetStep)) {
+      targetStep = getNextEnabledStep(targetStep);
+    }
 
     if (!skipValidation && targetStep > currentStep) {
       if (currentStep === 1 && !validateStep1()) return;
       if (currentStep === 2 && (!validateStep2() || !validateStep3())) return;
 
-      if (targetStep >= 2 && !validateStep1()) return;
-      if (targetStep >= 3 && (!validateStep2() || !validateStep3())) return;
+      if (targetStep >= 2 && isStepEnabled(1) && !validateStep1()) return;
+      if (targetStep >= 3 && isStepEnabled(2) && (!validateStep2() || !validateStep3())) return;
     }
 
     currentStep = targetStep;
@@ -1163,15 +1362,15 @@
     if (stage2) stage2.style.display = (currentStep === 2) ? 'block' : 'none';
     if (stage3) stage3.style.display = (currentStep === 3) ? 'block' : 'none';
 
-    // Garante que os cards internos fiquem visíveis dentro de seus respectivos stages
+    // Garante que os cards internos respeitem a configuração ativa do Construtor
     const cardEnd = document.getElementById('card-endereco');
     const cardFrete = document.getElementById('card-frete');
     const cardRev = document.getElementById('card-revisao');
     const cardPag = document.getElementById('card-pagamento');
 
-    if (cardEnd) cardEnd.style.display = 'block';
-    if (cardFrete) cardFrete.style.display = 'block';
-    if (cardRev) cardRev.style.display = 'block';
+    if (cardEnd) cardEnd.style.display = checkoutBuilderConfig.steps.endereco ? 'block' : 'none';
+    if (cardFrete) cardFrete.style.display = checkoutBuilderConfig.steps.frete ? 'block' : 'none';
+    if (cardRev) cardRev.style.display = checkoutBuilderConfig.steps.resumo ? 'block' : 'none';
     if (cardPag) cardPag.style.display = 'block';
 
     // Gerenciamento da largura e centralização do layout
@@ -1187,11 +1386,15 @@
 
     if (currentStep === 2) {
       const cepVal = getVal('chk-cep').replace(/\D/g, '');
-      if (cepVal.length === 8 && !getVal('chk-street')) {
+      if (checkoutBuilderConfig.steps.endereco && checkoutBuilderConfig.fields.cep && cepVal.length === 8 && !getVal('chk-street')) {
         handleCepLookup(cepVal);
       }
-      if (cepVal.length === 8 && (!shippingMethods || shippingMethods.length === 0)) {
-        loadShippingMethods(cepVal);
+      if (checkoutBuilderConfig.steps.frete && (!shippingMethods || shippingMethods.length === 0)) {
+        if (cepVal.length === 8) {
+          loadShippingMethods(cepVal);
+        } else if (!checkoutBuilderConfig.steps.endereco || !checkoutBuilderConfig.fields.cep) {
+          loadShippingMethods('01001000');
+        }
       }
     }
 
@@ -1225,8 +1428,10 @@
 
     const fillEl = document.getElementById('chk-progress-fill');
     if (fillEl) {
-      const percents = { 1: 33.3, 2: 66.6, 3: 100 };
-      fillEl.style.width = `${percents[currentStep] || 33.3}%`;
+      const enabled = getEnabledSteps();
+      const idx = enabled.indexOf(currentStep);
+      const pct = enabled.length > 0 && idx >= 0 ? ((idx + 1) / enabled.length) * 100 : 100;
+      fillEl.style.width = `${pct.toFixed(1)}%`;
     }
   }
 
@@ -1288,48 +1493,9 @@
   }
 
   function validateCheckoutForm() {
-    const name = getVal('chk-name');
-    const email = getVal('chk-email');
-    const phone = getVal('chk-phone').replace(/\D/g, '');
-    const cpf = getVal('chk-cpf').replace(/\D/g, '');
-    const cep = getVal('chk-cep').replace(/\D/g, '');
-    const street = getVal('chk-street');
-    const number = getVal('chk-number');
-
-    if (name.length < 3) {
-      nteAlert('Por favor, informe seu Nome Completo.');
-      document.getElementById('chk-name')?.focus();
-      return false;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      nteAlert('Por favor, informe um endereço de E-mail válido.');
-      document.getElementById('chk-email')?.focus();
-      return false;
-    }
-    if (phone.length < 10) {
-      nteAlert('Por favor, informe seu WhatsApp / Celular completo com DDD.');
-      document.getElementById('chk-phone')?.focus();
-      return false;
-    }
-    if (cpf.length !== 11) {
-      nteAlert('Por favor, informe um CPF válido (11 dígitos) para o seguro e envio do transporte.');
-      document.getElementById('chk-cpf')?.focus();
-      return false;
-    }
-    if (cep.length !== 8) {
-      nteAlert('Por favor, informe um CEP válido com 8 dígitos.');
-      document.getElementById('chk-cep')?.focus();
-      return false;
-    }
-    if (!street || !number) {
-      nteAlert('Por favor, preencha o logradouro e o número para a entrega.');
-      document.getElementById('chk-number')?.focus();
-      return false;
-    }
-    if (!selectedShipping) {
-      nteAlert('Por favor, selecione uma modalidade de frete.');
-      return false;
-    }
+    if (!validateStep1()) return false;
+    if (!validateStep2()) return false;
+    if (!validateStep3()) return false;
 
     if (selectedPaymentMethod === 'card') {
       const cardNum = getVal('chk-card-number').replace(/\D/g, '');
@@ -1426,8 +1592,9 @@
       `;
     }
 
-    const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
-    const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping.price || 0);
+    const activeShip = selectedShipping || { id: 'free_default', name: 'Frete Padrão', deadline: 'A combinar', price: 0 };
+    const isFree = activeShip.freeAbove && subtotal >= activeShip.freeAbove;
+    const effectiveShippingPrice = isFree ? 0 : Number(activeShip.price || 0);
     const trackingData = window.nteTracking ? window.nteTracking.getTrackingData() : {};
     const customerPayload = getCustomerPayload();
 
@@ -1437,7 +1604,7 @@
       customer: customerPayload,
       items: cartItems,
       shipping: {
-        ...selectedShipping,
+        ...activeShip,
         effectivePrice: effectiveShippingPrice
       },
       code: currentOrderCode,
@@ -2351,6 +2518,13 @@
 
   // ── Preenchimento Dinâmico da Etapa 5 (Revisão Completa do Pedido) ──
   function populateReviewCard() {
+    const revIdentBlock = document.getElementById('chk-review-block-identificacao');
+    if (revIdentBlock) revIdentBlock.style.display = checkoutBuilderConfig.steps.identificacao ? '' : 'none';
+    const revEndBlock = document.getElementById('chk-review-block-endereco');
+    if (revEndBlock) revEndBlock.style.display = checkoutBuilderConfig.steps.endereco ? '' : 'none';
+    const revFreteBlock = document.getElementById('chk-review-block-frete');
+    if (revFreteBlock) revFreteBlock.style.display = checkoutBuilderConfig.steps.frete ? '' : 'none';
+
     // 1. Identificação
     const nameEl = document.getElementById('chk-rev-name');
     const emailEl = document.getElementById('chk-rev-email');
@@ -2660,16 +2834,16 @@
 
     // ── Botões de Navegação dos Cards de Cada Etapa (Checkout em 3 Etapas) ──
     const btnStep1 = document.getElementById('chk-btn-step-1');
-    if (btnStep1) btnStep1.addEventListener('click', () => goToStep(2));
+    if (btnStep1) btnStep1.addEventListener('click', () => goToStep(getNextEnabledStep(1)));
 
     const btnBack1 = document.getElementById('chk-btn-back-1');
-    if (btnBack1) btnBack1.addEventListener('click', () => goToStep(1, true));
+    if (btnBack1) btnBack1.addEventListener('click', () => goToStep(getPrevEnabledStep(2), true));
 
     const btnStep2 = document.getElementById('chk-btn-step-2');
-    if (btnStep2) btnStep2.addEventListener('click', () => goToStep(3));
+    if (btnStep2) btnStep2.addEventListener('click', () => goToStep(getNextEnabledStep(2)));
 
     const btnBack2 = document.getElementById('chk-btn-back-2');
-    if (btnBack2) btnBack2.addEventListener('click', () => goToStep(2, true));
+    if (btnBack2) btnBack2.addEventListener('click', () => goToStep(getPrevEnabledStep(3), true));
 
     // Botões de Pagamento Direto na Etapa 3
     const btnCardPix = document.getElementById('chk-card-btn-pix');
@@ -2801,19 +2975,19 @@
     const btnSubmit = document.getElementById('chk-submit-mercadopago');
     if (btnSubmit) {
       btnSubmit.addEventListener('click', () => {
-        if (currentStep === 1) {
-          goToStep(2);
-        } else if (currentStep === 2) {
-          goToStep(3);
-        } else if (currentStep === 3) {
+        if (currentStep < 3) {
+          goToStep(getNextEnabledStep(currentStep));
+        } else {
           submitTransparentPayment();
         }
       });
     }
 
-    // Inicializa na Etapa 1
-    goToStep(1, true);
-    updateInstallmentsSimulation();
+    // Carrega configuração do Construtor do Checkout e inicia na primeira etapa habilitada
+    loadCheckoutBuilderConfig().finally(() => {
+      goToStep(getFirstEnabledStep(), true);
+      updateInstallmentsSimulation();
+    });
   });
 
   // Previne zoom por gesto em Safari iOS / Mobile para não quebrar a dimensão

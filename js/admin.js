@@ -189,6 +189,7 @@
     leads: 'Leads do WhatsApp',
     marketing: 'Marketing, Pixels & Tráfego',
     vip: 'Gestão da Área VIP',
+    checkout: 'Configuração do Checkout',
     configuracoes: 'Configurações',
   };
 
@@ -226,6 +227,7 @@
       }
       if (panelId === 'marketing') loadTrackingSettings();
       if (panelId === 'vip') await loadVipPanel();
+      if (panelId === 'checkout') void loadCheckoutBuilderSettings();
       if (panelId === 'configuracoes') { loadSettings(); void initSettingsWhatsAppSection(); }
     } catch (err) {
       console.warn(`Erro ao carregar painel ${panelId}:`, err);
@@ -9392,5 +9394,194 @@ NT Eleganz`;
     }
     showToast('!', 'Conexão lenta', msg);
   }, 12000);
+
+  // ── Construtor do Checkout (Aba Checkout) ──
+  const DEFAULT_CHECKOUT_BUILDER = {
+    steps: {
+      identificacao: true,
+      endereco: true,
+      frete: true,
+      resumo: true,
+    },
+    fields: {
+      name: true,
+      email: true,
+      phone: true,
+      cpf: true,
+      cep: true,
+      street: true,
+      number: true,
+      complement: true,
+      neighborhood: true,
+      city: true,
+      state: true,
+    },
+  };
+
+  function normalizeCheckoutBuilderState(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const rawSteps = src.steps && typeof src.steps === 'object' ? src.steps : {};
+    const rawFields = src.fields && typeof src.fields === 'object' ? src.fields : {};
+    const steps = {};
+    const fields = {};
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.steps).forEach((k) => {
+      steps[k] = Object.prototype.hasOwnProperty.call(rawSteps, k)
+        ? Boolean(rawSteps[k])
+        : DEFAULT_CHECKOUT_BUILDER.steps[k];
+    });
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.fields).forEach((k) => {
+      fields[k] = Object.prototype.hasOwnProperty.call(rawFields, k)
+        ? Boolean(rawFields[k])
+        : DEFAULT_CHECKOUT_BUILDER.fields[k];
+    });
+    return { steps, fields };
+  }
+
+  function readCheckoutBuilderFromDom() {
+    const steps = {};
+    const fields = {};
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.steps).forEach((k) => {
+      const el = document.getElementById(`chk-step-${k}`);
+      steps[k] = el ? Boolean(el.checked) : DEFAULT_CHECKOUT_BUILDER.steps[k];
+    });
+    Object.keys(DEFAULT_CHECKOUT_BUILDER.fields).forEach((k) => {
+      const el = document.getElementById(`chk-field-${k}`);
+      fields[k] = el ? Boolean(el.checked) : DEFAULT_CHECKOUT_BUILDER.fields[k];
+    });
+    return { steps, fields };
+  }
+
+  function renderCheckoutBuilderForm(builder) {
+    const state = normalizeCheckoutBuilderState(builder);
+    Object.keys(state.steps).forEach((k) => {
+      const el = document.getElementById(`chk-step-${k}`);
+      if (el) el.checked = state.steps[k];
+    });
+    Object.keys(state.fields).forEach((k) => {
+      const el = document.getElementById(`chk-field-${k}`);
+      if (el) el.checked = state.fields[k];
+    });
+    syncCheckoutBuilderPreviewAndCards(state);
+  }
+
+  function syncCheckoutBuilderPreviewAndCards(state) {
+    const current = state || readCheckoutBuilderFromDom();
+
+    const identCard = document.getElementById('chk-builder-card-identificacao');
+    const identDesc = document.getElementById('chk-builder-ident-desc');
+    if (identCard) identCard.classList.toggle('is-step-disabled', !current.steps.identificacao);
+    if (identDesc) {
+      identDesc.textContent = current.steps.identificacao
+        ? 'Escolha quais campos serão solicitados e validados na etapa de Identificação.'
+        : 'Etapa de Identificação desativada — os campos abaixo não serão exibidos no checkout.';
+    }
+
+    const addrCard = document.getElementById('chk-builder-card-endereco');
+    const addrDesc = document.getElementById('chk-builder-addr-desc');
+    if (addrCard) addrCard.classList.toggle('is-step-disabled', !current.steps.endereco);
+    if (addrDesc) {
+      addrDesc.textContent = current.steps.endereco
+        ? 'Escolha quais campos do endereço serão exibidos e exigidos na etapa de Entrega.'
+        : 'Etapa de Endereço desativada — os campos abaixo não serão exibidos no checkout.';
+    }
+
+    const pillsEl = document.getElementById('chk-builder-flow-pills');
+    if (pillsEl) {
+      const flow = [];
+      let idx = 1;
+      if (current.steps.identificacao) {
+        flow.push(`<span class="chk-flow-pill">${idx++}. Identificação</span>`);
+      }
+      if (current.steps.endereco || current.steps.frete) {
+        const parts = [];
+        if (current.steps.endereco) parts.push('Endereço');
+        if (current.steps.frete) parts.push('Frete');
+        flow.push(`<span class="chk-flow-pill">${idx++}. ${parts.join(' + ')}</span>`);
+      }
+      const finalLabel = current.steps.resumo ? `${idx}. Pagamento + Resumo` : `${idx}. Pagamento Direto`;
+      flow.push(`<span class="chk-flow-pill is-payment">${finalLabel}</span>`);
+      pillsEl.innerHTML = flow.join('<span class="chk-flow-arrow">&rarr;</span>');
+    }
+  }
+
+  async function loadCheckoutBuilderSettings() {
+    try {
+      const res = await fetch('/api/checkout_settings.php?_=' + Date.now());
+      if (!res.ok) throw new Error('Falha ao carregar configurações do checkout.');
+      const data = await res.json();
+      const builder = (data && data.settings && data.settings.builder) ? data.settings.builder : DEFAULT_CHECKOUT_BUILDER;
+      renderCheckoutBuilderForm(builder);
+    } catch (err) {
+      renderCheckoutBuilderForm(DEFAULT_CHECKOUT_BUILDER);
+      const alertEl = document.getElementById('chk-builder-alert');
+      if (alertEl) {
+        alertEl.innerHTML = `<div class="alert alert-danger" style="margin-bottom:14px;">${err.message || 'Não foi possível carregar as configurações do checkout.'}</div>`;
+      }
+    }
+  }
+
+  function onCheckoutBuilderChange() {
+    syncCheckoutBuilderPreviewAndCards(readCheckoutBuilderFromDom());
+  }
+
+  function resetCheckoutBuilderDefaults() {
+    renderCheckoutBuilderForm(DEFAULT_CHECKOUT_BUILDER);
+    showToast('check', 'Padrão Restaurado', 'Clique em "Salvar Configurações do Checkout" para aplicar no site.');
+  }
+
+  async function saveCheckoutBuilderSettings() {
+    const saveBtn = document.getElementById('chk-builder-save-btn');
+    const alertEl = document.getElementById('chk-builder-alert');
+    if (alertEl) alertEl.innerHTML = '';
+    if (saveBtn) {
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Salvando...';
+    }
+
+    const builder = readCheckoutBuilderFromDom();
+
+    try {
+      const authHeader = (typeof getUploadAuthHeader === 'function') ? await getUploadAuthHeader() : {};
+      const res = await fetch('/api/checkout_settings.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authHeader || {}),
+        },
+        body: JSON.stringify({ builder }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(res.status === 401
+          ? 'Sessão do painel expirada. Saia e entre de novo para salvar.'
+          : (data.error || 'Erro ao salvar configurações do checkout.'));
+      }
+
+      if (data.settings && data.settings.builder) {
+        renderCheckoutBuilderForm(data.settings.builder);
+      }
+
+      if (alertEl) {
+        alertEl.innerHTML = '<div class="alert alert-success" style="margin-bottom:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;margin-right:6px;"><polyline points="20 6 9 17 4 12"/></svg>Etapas e campos do checkout atualizados com sucesso!</div>';
+        setTimeout(() => { if (alertEl) alertEl.innerHTML = ''; }, 4500);
+      }
+      showToast('check', 'Checkout Atualizado!', 'As etapas e campos configurados já estão ativos no site.');
+    } catch (err) {
+      if (alertEl) {
+        alertEl.innerHTML = `<div class="alert alert-danger" style="margin-bottom:14px;">${err.message}</div>`;
+      }
+      showToast('!', 'Erro ao salvar checkout', err.message);
+    } finally {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Salvar Configurações do Checkout';
+      }
+    }
+  }
+
+  window.loadCheckoutBuilderSettings = loadCheckoutBuilderSettings;
+  window.onCheckoutBuilderChange = onCheckoutBuilderChange;
+  window.resetCheckoutBuilderDefaults = resetCheckoutBuilderDefaults;
+  window.saveCheckoutBuilderSettings = saveCheckoutBuilderSettings;
 
 })();

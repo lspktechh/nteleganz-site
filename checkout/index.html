@@ -496,7 +496,7 @@
                 <!-- Blocos de Revisão das Informações Preenchidas -->
                 <div class="chk-review-grid">
                   <!-- Bloco 1: Identificação -->
-                  <div class="chk-review-block">
+                  <div class="chk-review-block" id="chk-review-block-identificacao">
                     <div class="chk-review-block-header">
                       <div class="chk-review-block-title">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -513,7 +513,7 @@
                   </div>
 
                   <!-- Bloco 2: Endereço de Entrega -->
-                  <div class="chk-review-block">
+                  <div class="chk-review-block" id="chk-review-block-endereco">
                     <div class="chk-review-block-header">
                       <div class="chk-review-block-title">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
@@ -530,7 +530,7 @@
                   </div>
 
                   <!-- Bloco 3: Modalidade de Envio -->
-                  <div class="chk-review-block">
+                  <div class="chk-review-block" id="chk-review-block-frete">
                     <div class="chk-review-block-header">
                       <div class="chk-review-block-title">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
@@ -592,17 +592,6 @@
                   </div>
                 </div>
 
-                <!-- Botão Final de Finalizar Pedido no Resumo -->
-                <div class="chk-pay-action-card" id="chk-review-action-block" style="margin-top: 24px;">
-                  <div class="chk-pay-action-row">
-                    <span class="chk-pay-action-label">Total a pagar</span>
-                    <span class="chk-pay-action-total chk-action-total-val" id="chk-final-action-total">R$ 0,00</span>
-                  </div>
-                  <button type="button" class="chk-btn-step-finish" id="chk-btn-finish-order">
-                    <span id="chk-finish-btn-text">Finalizar pedido</span>
-                  </button>
-                </div>
-
                 <!-- Selos de Segurança e Garantia -->
                 <div class="chk-review-trust-row" style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--chk-gray-border);">
                   <span class="chk-trust-item-pill">
@@ -621,6 +610,17 @@
                   </span>
                 </div>
               </div>
+            </div>
+
+            <!-- Botão Final de Finalizar Pedido (mantido visível mesmo se o Resumo for desativado) -->
+            <div class="chk-pay-action-card" id="chk-review-action-block" style="margin-top: 18px;">
+              <div class="chk-pay-action-row">
+                <span class="chk-pay-action-label">Total a pagar</span>
+                <span class="chk-pay-action-total chk-action-total-val" id="chk-final-action-total">R$ 0,00</span>
+              </div>
+              <button type="button" class="chk-btn-step-finish" id="chk-btn-finish-order">
+                <span id="chk-finish-btn-text">Finalizar pedido</span>
+              </button>
             </div>
 
           </div>
@@ -719,6 +719,6 @@
   <script src="/js/tracking.js?v=20261107-dedup"></script>
   <script src="/js/whatsapp.js?v=20261107c"></script>
   <script src="/js/nte-dialog.js?v=20261115-mono"></script>
-  <script src="/js/checkout-page.js?v=20261203-infinitepay"></script>
+  <script src="/js/checkout-page.js?v=20261203-builder1"></script>
 </body>
 </html>
