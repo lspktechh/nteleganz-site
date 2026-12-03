@@ -309,7 +309,7 @@ if ($action === 'send' && $method === 'POST') {
         'phone' => $phone,
         'message' => $message,
         'mediaItems' => $mediaItems
-    ], 55);
+    ], 65);
 
     if ($res['status'] >= 200 && $res['status'] < 300 && !empty($res['body']['ok'])) {
         nte_wpp_mark_meio_caminho_contacted($checkoutId, count($mediaItems));
