@@ -13,6 +13,22 @@ function sendOrderConfirmationEmail(array $order): bool {
     }
 
     $customerName = trim((string)($order['customer']['name'] ?? ($order['clientName'] ?? 'Cliente')));
+    $rawCpf = preg_replace('/\D/', '', (string)($order['customer']['cpf'] ?? ($order['cpf'] ?? '')));
+    $formattedCpf = strlen($rawCpf) === 11
+        ? preg_replace('/(\d{3})(\d{3})(\d{3})(\d{2})/', '$1.$2.$3-$4', $rawCpf)
+        : '';
+    $rawPhone = preg_replace('/\D/', '', (string)($order['customer']['phone'] ?? ($order['phone'] ?? '')));
+    if (strlen($rawPhone) > 11 && strpos($rawPhone, '55') === 0) {
+        $rawPhone = substr($rawPhone, 2);
+    }
+    if (strlen($rawPhone) === 11) {
+        $formattedPhone = preg_replace('/(\d{2})(\d{5})(\d{4})/', '($1) $2-$3', $rawPhone);
+    } elseif (strlen($rawPhone) === 10) {
+        $formattedPhone = preg_replace('/(\d{2})(\d{4})(\d{4})/', '($1) $2-$3', $rawPhone);
+    } else {
+        $formattedPhone = trim((string)($order['customer']['phone'] ?? ($order['phone'] ?? '')));
+    }
+    $cpfLineHtml = $formattedCpf !== '' ? "<br><strong>CPF:</strong> " . htmlspecialchars($formattedCpf) : '';
     $code = strtoupper(ltrim((string)($order['code'] ?? '#NTE-' . rand(1000, 9999)), '#'));
     $displayCode = '#' . $code;
     $items = is_array($order['items'] ?? null) ? $order['items'] : [];
@@ -72,6 +88,8 @@ function sendOrderConfirmationEmail(array $order): bool {
         $paymentMethodLabel = $installments > 1
             ? "Cartão de Crédito ({$installments}x" . ($installmentAmountStr ? " de {$installmentAmountStr}" : "") . ")"
             : "Cartão de Crédito à vista";
+    } elseif (strpos($payMethodRaw, 'infinite') !== false) {
+        $paymentMethodLabel = "InfinitePay (Pix / Cartão)";
     } elseif (strpos($payMethodRaw, 'apple') !== false) {
         $paymentMethodLabel = "Apple Pay";
     } elseif (strpos($payMethodRaw, 'whatsapp') !== false) {
@@ -222,14 +240,27 @@ function sendOrderConfirmationEmail(array $order): bool {
                 {$itemsHtml}
               </table>
 
-              <!-- Detalhes de Envio -->
+              <!-- Identificação do Cliente -->
               <div style="margin-top:25px;padding-top:20px;border-top:1px solid #f0ede7;">
+                <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.15em;font-weight:700;color:#0b1a15;margin-bottom:10px;">
+                  Identificação do Cliente
+                </div>
+                <p style="margin:0 0 6px 0;font-size:13px;color:#333333;line-height:1.6;">
+                  <strong>Nome:</strong> {$customerName}<br>
+                  <strong>E-mail:</strong> {$to}<br>
+                  <strong>Telefone / WhatsApp:</strong> {$formattedPhone}
+                  {$cpfLineHtml}
+                </p>
+              </div>
+
+              <!-- Detalhes de Envio -->
+              <div style="margin-top:20px;padding-top:20px;border-top:1px solid #f0ede7;">
                 <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.15em;font-weight:700;color:#0b1a15;margin-bottom:10px;">
                   Endereço e Envio
                 </div>
                 <p style="margin:0 0 6px 0;font-size:13px;color:#333333;line-height:1.5;">
-                  <strong>Modalidade:</strong> {$shippingName} ({$shippingDeadline})<br>
-                  <strong>Endereço:</strong> {$fullAddress}
+                  <strong>Modalidade de Frete:</strong> {$shippingName} ({$shippingDeadline}) — {$formattedShipping}<br>
+                  <strong>Endereço de Entrega:</strong> {$fullAddress}
                 </p>
               </div>
 

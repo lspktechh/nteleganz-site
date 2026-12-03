@@ -17,7 +17,7 @@
   let subtotal = 0;
   let shippingMethods = [];
   let selectedShipping = null;
-  let selectedPaymentMethod = 'pix'; // 'pix' | 'card'
+  let selectedPaymentMethod = 'infinitepay'; // 'infinitepay'
 
   let mpInstance = null;
   let pollingInterval = null;
@@ -1394,16 +1394,88 @@
     };
   }
 
-  // ── Roteador de Pagamento Transparente ──
+  // ── Roteador de Pagamento (InfinitePay) ──
   async function submitTransparentPayment() {
     if (!validateCheckoutForm()) return;
+    await submitInfinitePayPayment();
+  }
 
-    if (selectedPaymentMethod === 'pix') {
-      await submitPixPayment();
-    } else if (selectedPaymentMethod === 'apple_pay') {
-      await submitApplePayTrigger();
-    } else {
-      await submitCardPayment();
+  async function submitInfinitePayPayment() {
+    if (!validateCheckoutForm()) {
+      if (!validateStep1()) goToStep(1);
+      else if (!validateStep2() || !validateStep3()) goToStep(2);
+      return;
+    }
+
+    const preStock = await checkLiveCartStockAvailability();
+    if (!preStock.ok) {
+      nteAlert(preStock.message);
+      return;
+    }
+
+    const btn = document.getElementById('chk-btn-finish-order') || document.getElementById('chk-submit-mercadopago');
+    const originalContent = btn ? btn.innerHTML : '';
+
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = `
+        <span class="chk-btn-main-text" style="display:flex;align-items:center;justify-content:center;gap:8px;">
+          <div class="chk-spinner-sm" style="border-top-color:#fff;"></div>
+          Redirecionando para InfinitePay...
+        </span>
+      `;
+    }
+
+    const isFree = selectedShipping.freeAbove && subtotal >= selectedShipping.freeAbove;
+    const effectiveShippingPrice = isFree ? 0 : Number(selectedShipping.price || 0);
+    const trackingData = window.nteTracking ? window.nteTracking.getTrackingData() : {};
+    const customerPayload = getCustomerPayload();
+
+    currentOrderCode = 'NTE-' + Math.floor(1000 + Math.random() * 9000);
+
+    const payload = {
+      customer: customerPayload,
+      items: cartItems,
+      shipping: {
+        ...selectedShipping,
+        effectivePrice: effectiveShippingPrice
+      },
+      code: currentOrderCode,
+      tracking: trackingData,
+      vipToken: customerPayload.vipToken || ''
+    };
+
+    try {
+      const res = await fetch('/api/infinitepay.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success || !data.checkoutUrl) {
+        throw new Error(data.error || data.details || 'Falha ao iniciar pagamento na InfinitePay.');
+      }
+
+      try {
+        saveAbandonedProgress(3, {
+          status: 'pagamento_pendente',
+          orderCode: data.displayCode || ('#' + currentOrderCode)
+        });
+      } catch (_) {}
+
+      if (window.nteTracking && typeof window.nteTracking.trackInitiateCheckout === 'function') {
+        try { window.nteTracking.trackInitiateCheckout(cartItems, getFinalTotalNumber()); } catch (_) {}
+      }
+
+      window.location.href = data.checkoutUrl;
+    } catch (err) {
+      console.error('Erro InfinitePay:', err);
+      nteAlert(err.message || 'Não foi possível conectar com a InfinitePay. Tente novamente.');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalContent;
+      }
     }
   }
 
