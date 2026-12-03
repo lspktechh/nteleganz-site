@@ -24,16 +24,7 @@ require_once __DIR__ . '/lib/checkout_mode.php';
 require_once __DIR__ . '/lib/vip_auth.php';
 require_once __DIR__ . '/orders_helper.php';
 
-$modeStatus = nte_checkout_mode_status();
-if (!empty($modeStatus['onlineBlocked'])) {
-    http_response_code(403);
-    echo json_encode([
-        'success' => false,
-        'code' => 'checkout_disabled',
-        'error' => 'O pagamento online está indisponível no momento. Finalize o seu pedido pelo WhatsApp.'
-    ], JSON_UNESCAPED_UNICODE);
-    exit;
-}
+nte_require_online_checkout();
 
 const INFINITE_API_KEY = 'inchk_NN5xxnfdy3fprsmHaHcIOgXVqP2GfE6_pUcseRD7JBQ';
 const INFINITE_HANDLE = 'nteleganz';
