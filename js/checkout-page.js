@@ -530,32 +530,70 @@
    * (vipPricing) e só com sessão VIP ativa — a mesma regra do servidor, que
    * recalcula o valor cobrado. Itens normais ficam sempre com o preço normal.
    */
-  async function applyVipPricesForDisplay() {
-    const vipItems = cartItems.filter(item => item.vipPricing === true);
-    if (!vipItems.length) return;
+  /**
+   * Sincroniza os preços de TODOS os itens do carrinho com o catálogo ao vivo
+   * (/api/products.php), evitando preços antigos presos no localStorage quando
+   * o lojista altera o valor de um produto. Aplica desconto VIP somente se
+   * item.vipPricing === true e sessão VIP ativa.
+   */
+  async function syncLiveCartPrices() {
+    if (!Array.isArray(cartItems) || !cartItems.length) return false;
     const hasVipSession = !!localStorage.getItem('nte_vip_token') && localStorage.getItem('nte_vip_active') === 'true';
     try {
-      const res = await fetch('/api/products.php', { cache: 'no-store' });
-      if (!res.ok) return;
+      const res = await fetch('/api/products.php?_=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return false;
       const payload = await res.json();
       const list = Array.isArray(payload) ? payload : (payload?.products || []);
-      const byId = new Map(list.map(p => [String(p.id), p]));
-      vipItems.forEach(item => {
-        const product = byId.get(String(item.id ?? item.productId ?? ''));
+      if (!Array.isArray(list) || !list.length) return false;
+
+      const byId = new Map();
+      const byName = new Map();
+      list.forEach(p => {
+        if (p?.id) byId.set(String(p.id), p);
+        if (p?.name) byName.set(String(p.name).trim().toLowerCase(), p);
+      });
+
+      let changed = false;
+      cartItems.forEach(item => {
+        const rawId = String(item.id ?? item.productId ?? '').trim();
+        const rawName = String(item.name || '').trim().toLowerCase();
+        const product = (rawId && byId.get(rawId)) || (rawName && byName.get(rawName)) || null;
         if (!product) return;
+
+        if (!item.id && product.id) {
+          item.id = product.id;
+          changed = true;
+        }
+
         const base = Number(product.priceNum) || parsePrice(product.price);
+        if (!base || base <= 0) return;
+
         const pct = Math.max(0, Math.min(90, Math.round(Number(product.vipDiscountPercent) || 0)));
-        if (!base) return;
-        if (hasVipSession && pct > 0) {
+        let nextPriceNum = base;
+        if (item.vipPricing === true && hasVipSession && pct > 0) {
           item.vipDiscountPercent = pct;
-          item.price = fmtMoney(Math.round(base * (100 - pct)) / 100);
-        } else {
-          // Sem sessão VIP (ou sem desconto agora): o servidor cobra o preço normal.
-          item.price = fmtMoney(base);
+          nextPriceNum = Math.round(base * (100 - pct)) / 100;
+        } else if (item.vipPricing === true) {
+          delete item.vipDiscountPercent;
+        }
+
+        const nextFormatted = fmtMoney(nextPriceNum);
+        const currentNum = parsePrice(item.price);
+        if (Math.abs(currentNum - nextPriceNum) > 0.009 || item.price !== nextFormatted || Number(item.priceNum) !== nextPriceNum) {
+          item.priceNum = nextPriceNum;
+          item.price = nextFormatted;
+          changed = true;
         }
       });
+
+      if (changed) {
+        try {
+          localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
+        } catch (_) {}
+      }
+      return changed;
     } catch (e) {
-      // Sem catálogo: mantém o preço guardado; o servidor recalcula de qualquer forma.
+      return false;
     }
   }
 
@@ -662,9 +700,8 @@
       }
     }));
 
-    // Membro VIP vê o preço com desconto VIP de cada produto. Só exibição: o valor
-    // cobrado é recalculado no servidor (mercadopago.php).
-    await applyVipPricesForDisplay();
+    // Sincroniza preços ao vivo com o catálogo do servidor (/api/products.php)
+    await syncLiveCartPrices();
 
     // Calcula subtotal
     subtotal = cartItems.reduce((acc, item) => {

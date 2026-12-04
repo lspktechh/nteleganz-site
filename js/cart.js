@@ -584,11 +584,63 @@
     showToast,
   };
 
+  async function syncCartPricesFromCatalog() {
+    if (!Array.isArray(cartItems) || !cartItems.length) return;
+    const hasVipSession = !!localStorage.getItem('nte_vip_token') && localStorage.getItem('nte_vip_active') === 'true';
+    try {
+      const res = await fetch('/api/products.php?_=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const payload = await res.json();
+      const list = Array.isArray(payload) ? payload : (payload?.products || []);
+      if (!Array.isArray(list) || !list.length) return;
+
+      const byId = new Map();
+      const byName = new Map();
+      list.forEach(p => {
+        if (p?.id) byId.set(String(p.id), p);
+        if (p?.name) byName.set(String(p.name).trim().toLowerCase(), p);
+      });
+
+      let changed = false;
+      cartItems.forEach(item => {
+        const rawId = String(item.id ?? item.productId ?? '').trim();
+        const rawName = String(item.name || '').trim().toLowerCase();
+        const product = (rawId && byId.get(rawId)) || (rawName && byName.get(rawName)) || null;
+        if (!product) return;
+
+        if (!item.id && product.id) {
+          item.id = product.id;
+          changed = true;
+        }
+
+        const base = Number(product.priceNum) || parsePrice(product.price);
+        if (!base || base <= 0) return;
+
+        const pct = Math.max(0, Math.min(90, Math.round(Number(product.vipDiscountPercent) || 0)));
+        const nextNum = (item.vipPricing === true && hasVipSession && pct > 0)
+          ? Math.round(base * (100 - pct)) / 100
+          : base;
+        const nextFormatted = formatMoney(nextNum);
+        if (Math.abs(parsePrice(item.price) - nextNum) > 0.009 || item.price !== nextFormatted) {
+          item.price = nextFormatted;
+          changed = true;
+        }
+      });
+
+      if (changed) {
+        persistCart();
+        renderCart();
+        updateBadge();
+      }
+    } catch (_) {}
+  }
+
   // ── Init ──
   document.addEventListener('DOMContentLoaded', () => {
     renderCart();
     updateBadge();
     hydrateCartImages();
+    void syncCartPricesFromCatalog();
 
     // /checkout/ em "só WhatsApp" devolve o cliente à loja com ?abrir=carrinho: abre o carrinho já com o botão do WhatsApp
     try {

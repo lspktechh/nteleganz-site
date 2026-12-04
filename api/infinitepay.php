@@ -74,12 +74,16 @@ function nte_inf_catalog_map(): array
         }
     }
 
-    $map = [];
+    $byId = [];
+    $byName = [];
     foreach ($products as $p) {
-        if (!empty($p['id'])) $map[(string)$p['id']] = $p;
-        if (!empty($p['slug'])) $map[(string)$p['slug']] = $p;
+        if (!is_array($p)) continue;
+        if (!empty($p['id'])) $byId[(string)$p['id']] = $p;
+        if (!empty($p['slug'])) $byId[(string)$p['slug']] = $p;
+        $nameKey = mb_strtolower(trim((string)($p['name'] ?? '')));
+        if ($nameKey !== '') $byName[$nameKey] = $p;
     }
-    return $map;
+    return ['byId' => $byId, 'byName' => $byName];
 }
 
 function nte_inf_resolve_shipping_cents(array $shipping, float $subtotalFloat): array
@@ -144,6 +148,8 @@ $orderCode = !empty($data['code']) ? strtoupper(ltrim((string)$data['code'], '#'
 $displayCode = '#' . $orderCode;
 
 $infiniteCatalog = nte_inf_catalog_map();
+$catalogById = $infiniteCatalog['byId'] ?? [];
+$catalogByName = $infiniteCatalog['byName'] ?? [];
 $buyerIsVip = nte_vip_token_is_valid(trim((string)($data['vipToken'] ?? ($customer['vipToken'] ?? ''))));
 
 $infiniteItems = [];
@@ -154,7 +160,10 @@ foreach ($items as $item) {
     if (!is_array($item)) continue;
     $qty = max(1, (int)($item['qty'] ?? 1));
     $itemId = (string)($item['id'] ?? $item['productId'] ?? '');
-    $catProduct = ($itemId !== '' && isset($infiniteCatalog[$itemId])) ? $infiniteCatalog[$itemId] : null;
+    $itemNameKey = mb_strtolower(trim((string)($item['name'] ?? '')));
+    $catProduct = ($itemId !== '' && isset($catalogById[$itemId]))
+        ? $catalogById[$itemId]
+        : (($itemNameKey !== '' && isset($catalogByName[$itemNameKey])) ? $catalogByName[$itemNameKey] : null);
 
     if ($catProduct !== null) {
         $isVipExclusive = !empty($catProduct['isVipExclusive']) || !empty($catProduct['vipExclusive']);
