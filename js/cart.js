@@ -613,7 +613,7 @@
           changed = true;
         }
 
-        const base = Number(product.priceNum) || parsePrice(product.price);
+        const base = parsePrice(product.price) || Number(product.priceNum) || 0;
         if (!base || base <= 0) return;
 
         const pct = Math.max(0, Math.min(90, Math.round(Number(product.vipDiscountPercent) || 0)));

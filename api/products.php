@@ -962,6 +962,18 @@ function sanitizeProduct(array $input, bool $partial = false): ?array
         }
     }
 
+    if (!empty($record['price'])) {
+        $rawP = preg_replace('/[^\d.,]/', '', (string)$record['price']);
+        if (strpos($rawP, ',') !== false) {
+            $rawP = str_replace('.', '', $rawP);
+            $rawP = str_replace(',', '.', $rawP);
+        }
+        $parsedNum = round((float)$rawP, 2);
+        if ($parsedNum > 0) {
+            $record['priceNum'] = $parsedNum;
+        }
+    }
+
     $optionalText = static function (
         array $input, string $field, int $max = 2000
     ) use (&$record, $text) {

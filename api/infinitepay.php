@@ -186,9 +186,10 @@ foreach ($items as $item) {
             }
         }
 
-        $unitPriceCents = !empty($catProduct['priceNum'])
-            ? (int)round((float)$catProduct['priceNum'] * 100)
-            : nte_inf_parse_price_cents($catProduct['price'] ?? 0);
+        $parsedPriceCents = nte_inf_parse_price_cents($catProduct['price'] ?? 0);
+        $unitPriceCents = $parsedPriceCents > 0
+            ? $parsedPriceCents
+            : (!empty($catProduct['priceNum']) ? (int)round((float)$catProduct['priceNum'] * 100) : 0);
 
         if ($buyerIsVip && !empty($item['vipPricing']) && nte_vip_discount_percent($catProduct) > 0) {
             $unitPriceCents = (int)round(nte_vip_apply_discount($unitPriceCents / 100, $catProduct) * 100);
