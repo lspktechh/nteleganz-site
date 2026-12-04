@@ -3134,11 +3134,18 @@
   window.deleteMeioCaminho = function (id) {
     showConfirm('Deseja realmente remover este registro de Meio Caminho?', async () => {
       const prevMeioCaminho = [...allMeioCaminho];
-      // Atualizacao otimista imediata na interface (0ms)
+      // Atualizacao otimista imediata na interface (0ms) — remove apenas a linha sem reconstruir a tabela inteira
       allMeioCaminho = allMeioCaminho.filter(x => String(x.id) !== String(id));
       try { localStorage.setItem('nte_meio_caminho_cache', JSON.stringify(allMeioCaminho)); } catch (_) {}
-      updateMeioCaminhoKPIs();
-      renderMeioCaminhoTable();
+      const btnEl = document.querySelector(`#meio-caminho-tbody button[onclick*="deleteMeioCaminho('${CSS.escape(String(id))}')"]`);
+      const rowEl = btnEl ? btnEl.closest('tr') : null;
+      if (rowEl && allMeioCaminho.length > 0) {
+        rowEl.remove();
+        updateMeioCaminhoKPIs();
+      } else {
+        updateMeioCaminhoKPIs();
+        renderMeioCaminhoTable();
+      }
       showToast('check', 'Removido', 'Registro excluído do Meio Caminho.');
 
       try {

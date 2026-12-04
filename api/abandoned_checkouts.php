@@ -275,7 +275,7 @@ try {
                 }
 
                 $filtered = array_filter($list, fn($it) => ($it['id'] ?? '') !== $targetId);
-                saveAbandonedCheckouts(array_values($filtered), true, null, true);
+                saveAbandonedCheckouts(array_values($filtered), true, null, false);
                 logAbandonedDeletion($targetId, $deletedItem);
             });
 
