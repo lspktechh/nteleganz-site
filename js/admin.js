@@ -5407,12 +5407,22 @@
   };
 
   window.logoutWhatsAppApi = async function () {
+    const logoutBtn = document.getElementById('cfg-wpp-api-logout-btn');
+    if (logoutBtn) {
+      logoutBtn.disabled = true;
+      logoutBtn.textContent = 'Desconectando...';
+    }
     try {
       const headers = await adminApiHeaders({ 'Content-Type': 'application/json' });
-      await fetch('/api/whatsapp_evolution.php?action=logout', { method: 'POST', headers, body: '{}' });
-      await loadWhatsAppApiStatus();
+      const res = await fetch('/api/whatsapp_evolution.php?action=logout', { method: 'POST', headers, body: '{}' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || 'Falha ao desconectar WhatsApp.');
+      }
+      wppApiStatus = { connected: false, state: 'close', number: null, profileName: null };
+      updateSettingsWhatsAppUi();
       renderMeioCaminhoTable();
-      showToast('info', 'WhatsApp desconectado', 'Você pode conectar outro número quando quiser.');
+      showToast('check', 'WhatsApp desconectado', 'Você pode conectar outro número quando quiser.');
       const qrModal = document.getElementById('whatsapp-qr-modal');
       if (qrModal && qrModal.classList.contains('open')) {
         openWhatsAppQrModal();
@@ -5423,6 +5433,11 @@
       }
     } catch (err) {
       showToast('error', 'Erro ao desconectar', err.message);
+    } finally {
+      if (logoutBtn) {
+        logoutBtn.disabled = false;
+        logoutBtn.textContent = 'Desconectar';
+      }
     }
   };
 
